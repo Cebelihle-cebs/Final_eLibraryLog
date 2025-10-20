@@ -1,0 +1,30 @@
+/* src/styles/Layout.scss */
+
+.layout-container {
+  display: flex;
+  min-height: 100vh; /* full screen height */
+}
+
+/* Sidebar stays fixed while scrolling */
+.sidebar {
+  width: 250px;
+    background: #0d2150;
+  color: white;
+  flex-shrink: 0; /* prevent sidebar from shrinking */
+  position: fixed; /* make it stay in place */
+  top: 0;
+  left: 0;
+  height: 100vh; /* make it full height */
+  overflow-y: auto; /* allow scrolling if sidebar content is long */
+  z-index: 1000; /* ensure it stays above main content */
+}
+
+/* Main content area */
+.main-content {
+  flex: 1;
+  background-color: #f8f9fc;
+  padding: 20px;
+  margin-left: 250px; /* push content beside the fixed sidebar */
+  height: 100vh;
+  overflow-y: auto; /* allows main content to scroll */
+}

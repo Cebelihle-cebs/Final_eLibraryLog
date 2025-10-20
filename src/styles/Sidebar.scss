@@ -1,0 +1,110 @@
+.sidebar {
+  width: 240px;
+   background: #0d2150;
+  color: #fff;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  transition: width 0.3s;
+  position: fixed; /* 👈 Keeps it fixed */
+  top: 0;          /* 👈 Sticks to top */
+  left: 0;         /* 👈 Sticks to left */
+  z-index: 1000;   /* 👈 Ensures it stays above other elements */
+  overflow-y: auto; /* 👈 Allows sidebar to scroll if content overflows */
+
+  &.closed {
+    width: 70px;
+
+    .label, .sidebar-footer h2 {
+      display: none;
+    }
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px;
+
+    .toggle-btn {
+      background: none;
+      border: none;
+      color: #fff;
+      cursor: pointer;
+      font-size: 1.2rem;
+    }
+
+    h2 {
+      font-size: 1.4rem;
+    }
+  }
+
+  .menu-section {
+    flex: 1;
+
+    .menu-list {
+      list-style: none;
+      padding: 0;
+
+      .menu-item {
+        margin-bottom: 10px;
+
+        a {
+          display: flex;
+          align-items: center;
+          text-decoration: none;
+          color: #ccc;
+          padding: 10px 15px;
+          border-radius: 8px;
+          transition: all 0.3s ease;
+
+          .icon {
+            margin-right: 10px;
+            font-size: 1.2rem;
+          }
+
+          .label {
+            font-size: 1rem;
+          }
+
+          &:hover {
+            background: #2d2d44;
+            color: #fff;
+          }
+        }
+
+        &.active a {
+          background: #3b82f6;
+          color: #fff;
+          font-weight: 500;
+        }
+      }
+    }
+  }
+
+  .sidebar-footer {
+    border-top: 1px solid #2d2d44;
+    padding: 15px;
+
+    .logout-btn {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: #ccc;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1rem;
+      cursor: pointer;
+
+      &:hover {
+        background: #2d2d44;
+        color: #fff;
+      }
+
+      .icon {
+        font-size: 1.2rem;
+      }
+    }
+  }
+}
