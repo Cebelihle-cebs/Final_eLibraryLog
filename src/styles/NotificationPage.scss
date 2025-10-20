@@ -1,0 +1,281 @@
+// src/styles/NotificationPage.scss
+
+.notification-page {
+  padding: 24px;
+  max-width: 800px;
+  margin: 0 auto;
+  background: #f9fafb;
+  min-height: 100vh;
+  
+  .page-header {
+    display: flex;
+    align-items: center;
+    margin-bottom: 24px;
+    
+    .back-button {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: #1f2937;
+      padding: 8px;
+      border-radius: 8px;
+      margin-right: 16px;
+      
+      &:hover {
+        background-color: rgba(0, 0, 0, 0.05);
+      }
+    }
+    
+    h1 {
+      font-size: 24px;
+      font-weight: 700;
+      color: #1f2937;
+    }
+  }
+  
+  .notification-form {
+    background: white;
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    
+    .form-group {
+      margin-bottom: 24px;
+      
+      label {
+        display: block;
+        font-size: 15px;
+        color: #374151;
+        font-weight: 500;
+        margin-bottom: 8px;
+      }
+      
+      input, textarea {
+        width: 100%;
+        padding: 12px;
+        border-radius: 8px;
+        font-size: 15px;
+        border: 1px solid #d1d5db;
+        transition: border-color 0.2s ease;
+        
+        &:focus {
+          outline: none;
+          border-color: #3B82F6;
+          box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+        }
+      }
+      
+      textarea {
+        resize: vertical;
+      }
+    }
+    
+    .student-selector {
+      background: #f8fafc;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      padding: 16px;
+      
+      .selector-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-bottom: 12px;
+        border-bottom: 1px solid #e5e7eb;
+        margin-bottom: 12px;
+        
+        .select-all {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          
+          input[type="checkbox"] {
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #d1d5db;
+            border-radius: 4px;
+            position: relative;
+            cursor: pointer;
+            
+            &:checked {
+              border-color: #3B82F6;
+              
+              &::after {
+                content: '';
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%) rotate(45deg);
+                width: 8px;
+                height: 12px;
+                border: 2px solid white;
+                border-top: none;
+                border-left: none;
+                background: #3B82F6;
+              }
+            }
+          }
+          
+          span {
+            font-size: 14px;
+            color: #374151;
+          }
+        }
+        
+        .student-count {
+          font-size: 13px;
+          color: #6b7280;
+        }
+      }
+      
+      .student-list {
+        max-height: 200px;
+        overflow-y: auto;
+        
+        .student-item {
+          display: flex;
+          align-items: center;
+          padding: 12px;
+          border-bottom: 1px solid #e5e7eb;
+          cursor: pointer;
+          
+          &:last-child {
+            border-bottom: none;
+          }
+          
+          input[type="checkbox"] {
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #d1d5db;
+            border-radius: 4px;
+            position: relative;
+            margin-right: 12px;
+            cursor: pointer;
+            
+            &:checked {
+              border-color: #3B82F6;
+              
+              &::after {
+                content: '';
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%) rotate(45deg);
+                width: 8px;
+                height: 12px;
+                border: 2px solid white;
+                border-top: none;
+                border-left: none;
+                background: #3B82F6;
+              }
+            }
+          }
+          
+          .student-info {
+            flex: 1;
+            
+            .student-name {
+              font-size: 15px;
+              font-weight: 600;
+              color: #1f2937;
+            }
+            
+            .student-email {
+              font-size: 13px;
+              color: #6b7280;
+            }
+            
+            .student-role {
+              font-size: 12px;
+              color: #9ca3af;
+              background: #f3f4f6;
+              padding: 2px 6px;
+              border-radius: 4px;
+              display: inline-block;
+            }
+          }
+        }
+      }
+    }
+    
+    /* Move the send button up by reducing the margin */
+    .send-notification-btn {
+      width: 100%;
+  background: #3B82F6;
+      color: white;
+      font-weight: 600;
+      padding: 14px;
+      border-radius: 8px;
+      font-size: 16px;
+      border: none;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 16px; /* Reduced from default margin to move it up */
+      
+      &:hover:not(:disabled) {
+          background: #2867c5;
+      }
+      
+      &:disabled {
+        background: #93c5fd;
+        cursor: not-allowed;
+      }
+      
+      .loading-spinner {
+        width: 20px;
+        height: 20px;
+        border: 2px solid #ffffff;
+        border-top: 2px solid transparent;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+      }
+    }
+  }
+  
+  .status-message {
+    margin-top: 16px;
+    padding: 12px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 15px;
+    
+    &.success {
+      background: #d1fae5;
+      color: #dde478;
+      border: 1px solid #ccce49;
+    }
+    
+    &.error {
+      background: #fee2e2;
+      color: #dc2626;
+      border: 1px solid #ef4444;
+    }
+  }
+}
+
+/* Animation for loading spinner */
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .notification-page {
+    padding: 16px;
+    
+    .notification-form {
+      padding: 16px;
+    }
+  }
+}
