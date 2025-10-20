@@ -1,180 +1,253 @@
-// src/pages/ShiftExchange.jsx
-import React, { useState } from "react";
-import { ArrowLeftRight, Send, User, Calendar, FileText } from "lucide-react";
+import React, { useMemo, useState } from "react";
 import "../styles/ShiftExchange.scss";
 
-function ShiftExchange() {
-  const [currentShift, setCurrentShift] = useState("");
-  const [requestedShift, setRequestedShift] = useState("");
-  const [reason, setReason] = useState(""); // For custom reason
-  const [selectedReason, setSelectedReason] = useState(""); // Dropdown selected value
-  const [status, setStatus] = useState("");
+// --- Mock data (replace with API calls later) ---
+const MY_SHIFTS = [
+  { id: "m1", date: "2025-10-14", start: "08:00", end: "12:00", location: "lcenter 2" },
+  { id: "m2", date: "2025-10-15", start: "08:00", end: "12:00", location: "lcenter 3" },
+  { id: "m3", date: "2025-10-17", start: "08:00", end: "12:00", location: "lcenter 1" },
+];
 
-  const validReasons = [
-    "Medical Appointment",
-    "Family Commitment",
-    "Academic Engagement",
-    "Personal Emergency",
-    "Other"
-  ];
+const COLLEAGUE_SHIFTS = [
+  { id: "c1", who: "Charlie", date: "2025-10-14", start: "08:00", end: "12:00", location: "lcenter 2" },
+  { id: "c2", who: "Alice",   date: "2025-10-15", start: "12:00", end: "16:00", location: "lcenter 3" },
+  { id: "c3", who: "Bob",     date: "2025-10-17", start: "16:00", end: "22:00", location: "lcenter 1" },
+];
 
-  // Mock data for exchange requests
-  const exchangeRequests = [
+const fmtTime = (s, e) => `${s} - ${e}`;
+
+export default function ShiftExchange() {
+  // Form state
+  const [myShiftId, setMyShiftId] = useState(MY_SHIFTS[0]?.id ?? "");
+  const [colShiftId, setColShiftId] = useState(COLLEAGUE_SHIFTS[0]?.id ?? "");
+  const [message, setMessage] = useState("");
+
+  // Lists
+  const [sent, setSent] = useState([
     {
-      id: 1,
-      name: "John Doe",
+      id: "r1",
+      with: "Charlie",
       status: "Pending",
-      myShift: "Monday, 9:00 AM - 12:00 PM",
-      theirShift: "Wednesday, 2:00 PM - 5:00 PM",
-      reason: "Medical Appointment"
+      my: MY_SHIFTS[0],
+      their: COLLEAGUE_SHIFTS[0],
+      msg: "sick",
+      createdAt: "2025-10-14",
+    },
+  ]);
+
+  const [received, setReceived] = useState([
+    {
+      id: "rq1",
+      from: "Alice",
+      status: "Pending",
+      their: COLLEAGUE_SHIFTS[1], // requester’s shift
+      mine: MY_SHIFTS[1],         // the one they want from you
+      msg: "Can we swap because of a doctor appointment?",
     },
     {
-      id: 2,
-      name: "Jane Smith",
-      status: "Approved",
-      myShift: "Tuesday, 1:00 PM - 4:00 PM",
-      theirShift: "Thursday, 8:00 AM - 11:00 AM",
-      reason: "Family Commitment"
-    }
-  ];
+      id: "rq2",
+      from: "Bob",
+      status: "Accepted",
+      their: COLLEAGUE_SHIFTS[2],
+      mine: MY_SHIFTS[2],
+      msg: "",
+    },
+  ]);
 
-  const handleSendRequest = (e) => {
+  const myShift = useMemo(
+    () => MY_SHIFTS.find((s) => s.id === myShiftId),
+    [myShiftId]
+  );
+  const colShift = useMemo(
+    () => COLLEAGUE_SHIFTS.find((s) => s.id === colShiftId),
+    [colShiftId]
+  );
+
+  function submitRequest(e) {
     e.preventDefault();
+    if (!myShift || !colShift) return;
 
-    if (!currentShift || !requestedShift || (!selectedReason && selectedReason !== "Other")) {
-      return setStatus("Please fill in all required fields.");
-    }
+    setSent((prev) => [
+      {
+        id: `r-${Date.now()}`,
+        with: colShift.who,
+        status: "Pending",
+        my: myShift,
+        their: colShift,
+        msg: message || "",
+        createdAt: colShift.date,
+      },
+      ...prev,
+    ]);
+    setMessage("");
+  }
 
-    let finalReason = selectedReason === "Other" ? reason : selectedReason;
-
-    if (!finalReason) {
-      return setStatus("Please provide a reason for your shift request.");
-    }
-
-    // Simulate API call
-    setTimeout(() => {
-      setStatus("✅ Request sent successfully!");
-      setCurrentShift("");
-      setRequestedShift("");
-      setSelectedReason("");
-      setReason("");
-    }, 500);
-  };
+  function approve(id) {
+    setReceived((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, status: "Accepted" } : r))
+    );
+  }
+  function reject(id) {
+    setReceived((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, status: "Rejected" } : r))
+    );
+  }
 
   return (
-    <div className="shift-exchange-page">
-      <h1>Shift Exchange</h1>
-      <p>Request to exchange shifts with other students</p>
+    <div className="shiftx-page">
+      <div className="panel">
+        <h1 className="title">Shift Exchange Request</h1>
 
-      <div className="exchange-container">
-        {/* Left Card: New Exchange Request */}
-        <div className="new-request-card">
-          <h2><ArrowLeftRight size={20} /> New Exchange Request</h2>
+        {/* Request Form */}
+        <form className="card form" onSubmit={submitRequest}>
+          <div className="field">
+            <label>Your Shift</label>
+            <select
+              value={myShiftId}
+              onChange={(e) => setMyShiftId(e.target.value)}
+            >
+              {MY_SHIFTS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.date} — {fmtTime(s.start, s.end)}
+                </option>
+              ))}
+            </select>
+          </div>
 
-          <form onSubmit={handleSendRequest}>
-            <div className="form-group">
-              <label>My Current Shift</label>
-              <select 
-                value={currentShift} 
-                onChange={(e) => setCurrentShift(e.target.value)}
-                required
-              >
-                <option value="">Select your shift</option>
-                <option value="mon-9am">Monday, 9:00 AM - 12:00 PM</option>
-                <option value="tue-1pm">Tuesday, 1:00 PM - 4:00 PM</option>
-                <option value="wed-2pm">Wednesday, 2:00 PM - 5:00 PM</option>
-                <option value="thu-8am">Thursday, 8:00 AM - 11:00 AM</option>
-                <option value="fri-10am">Friday, 10:00 AM - 1:00 PM</option>
-              </select>
-            </div>
+          <div className="field">
+            <label>Colleague’s Available Shifts</label>
+            <select
+              value={colShiftId}
+              onChange={(e) => setColShiftId(e.target.value)}
+            >
+              {COLLEAGUE_SHIFTS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.who}: {s.date} — {fmtTime(s.start, s.end)}
+                </option>
+              ))}
+            </select>
+          </div>
 
-            <div className="form-group">
-              <label>Requested Shift</label>
-              <select 
-                value={requestedShift} 
-                onChange={(e) => setRequestedShift(e.target.value)}
-                required
-              >
-                <option value="">Select requested shift</option>
-                <option value="mon-9am">Monday, 9:00 AM - 12:00 PM</option>
-                <option value="tue-1pm">Tuesday, 1:00 PM - 4:00 PM</option>
-                <option value="wed-2pm">Wednesday, 2:00 PM - 5:00 PM</option>
-                <option value="thu-8am">Thursday, 8:00 AM - 11:00 AM</option>
-                <option value="fri-10am">Friday, 10:00 AM - 1:00 PM</option>
-              </select>
-            </div>
+          <div className="field">
+            <label>Message</label>
+            <textarea
+              placeholder="Reason to swap"
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+            />
+          </div>
 
-            <div className="form-group">
-              <label>Reason for Shift Request</label>
-              <select
-                value={selectedReason}
-                onChange={(e) => setSelectedReason(e.target.value)}
-                required
-              >
-                <option value="">Select reason</option>
-                {validReasons.map((r, idx) => (
-                  <option key={idx} value={r}>{r}</option>
-                ))}
-              </select>
-            </div>
+          <button className="primary" type="submit">
+            Send Exchange Request
+          </button>
+        </form>
 
-            {selectedReason === "Other" && (
-              <div className="form-group">
-                <label>Specify Reason</label>
-                <textarea
-                  placeholder="Type your reason here..."
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  rows="3"
-                  required
-                />
+        {/* Sent Shifts */}
+        <h2 className="section-title">Sent Shifts</h2>
+        <div className="stack">
+          {sent.map((req) => (
+            <article className="card req" key={req.id}>
+              <div className="row between">
+                <div className="who">
+                  <strong>With:</strong> {req.with}
+                </div>
+                <span className={`badge ${req.status.toLowerCase()}`}>
+                  {req.status}
+                </span>
               </div>
-            )}
 
-            <button type="submit" className="send-request-btn">
-              <Send size={18} /> Send Request
-            </button>
-          </form>
+              <ul className="bullets">
+                <li>
+                  <span>📅</span> <strong>Date:</strong> {req.their.date}
+                </li>
+                <li>
+                  <span>⏱️</span>{" "}
+                  <strong>Time:</strong> {fmtTime(req.their.start, req.their.end)}
+                </li>
+                <li>
+                  <span>📍</span> <strong>Location:</strong> {req.their.location}
+                </li>
+                <li>
+                  <span>🔁</span> <strong>Your shift:</strong> {req.my.date}
+                </li>
+                <li>
+                  <span>🕒</span>{" "}
+                  <strong>Your shift time:</strong>{" "}
+                  {fmtTime(req.my.start, req.my.end)}
+                </li>
+                {req.msg ? (
+                  <li>
+                    <span>💬</span> <strong>Message:</strong> {req.msg}
+                  </li>
+                ) : null}
+              </ul>
+            </article>
+          ))}
         </div>
 
-        {/* Right Card: Exchange Requests */}
-        <div className="requests-card">
-          <h2><User size={20} /> Exchange Requests</h2>
-
-          {exchangeRequests.length === 0 ? (
-            <p className="no-requests">No exchange requests yet.</p>
-          ) : (
-            <div className="requests-list">
-              {exchangeRequests.map((req) => (
-                <div key={req.id} className={`request-item ${req.status.toLowerCase()}`}>
-                  <div className="request-header">
-                    <span className="request-name">With: {req.name}</span>
-                    <span className={`status-badge ${req.status.toLowerCase()}`}>{req.status}</span>
-                  </div>
-                  <div className="shift-details">
-                    <div className="shift-row">
-                      <Calendar size={16} />
-                      <span>Your shift: {req.myShift}</span>
-                    </div>
-                    <div className="shift-row">
-                      <ArrowLeftRight size={16} />
-                      <span>Their shift: {req.theirShift}</span>
-                    </div>
-                    <div className="shift-row">
-                      <FileText size={16} />
-                      <span>Reason: {req.reason}</span>
-                    </div>
-                  </div>
+        {/* Received Requests */}
+        <h2 className="section-title">Received Requests</h2>
+        <div className="stack">
+          {received.map((r) => (
+            <article className="card req" key={r.id}>
+              <div className="row between">
+                <div className="who">
+                  <strong>From:</strong> {r.from}
                 </div>
-              ))}
-            </div>
-          )}
+                <span className={`badge ${r.status.toLowerCase()}`}>
+                  {r.status}
+                </span>
+              </div>
+
+              <ul className="bullets">
+                <li>
+                  <span>📅</span> <strong>Their shift:</strong> {r.their.date}
+                </li>
+                <li>
+                  <span>⏱️</span>{" "}
+                  <strong>Their shift time:</strong>{" "}
+                  {fmtTime(r.their.start, r.their.end)}
+                </li>
+                <li>
+                  <span>📍</span> <strong>Location:</strong> {r.their.location}
+                </li>
+                <li>
+                  <span>📅</span> <strong>Your shift:</strong> {r.mine.date}
+                </li>
+                <li>
+                  <span>🕒</span>{" "}
+                  <strong>Your shift time:</strong>{" "}
+                  {fmtTime(r.mine.start, r.mine.end)}
+                </li>
+                {r.msg ? (
+                  <li>
+                    <span>💬</span> <strong>Message:</strong> {r.msg}
+                  </li>
+                ) : null}
+              </ul>
+
+              <div className="row gap actions">
+                <button
+                  type="button"
+                  className="btn approve"
+                  onClick={() => approve(r.id)}
+                  disabled={r.status !== "Pending"}
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  className="btn reject"
+                  onClick={() => reject(r.id)}
+                  disabled={r.status !== "Pending"}
+                >
+                  Reject
+                </button>
+              </div>
+            </article>
+          ))}
         </div>
       </div>
-
-      {status && <p className={`status ${status.startsWith("✅") ? "success" : "error"}`}>{status}</p>}
     </div>
   );
 }
-
-export default ShiftExchange;
