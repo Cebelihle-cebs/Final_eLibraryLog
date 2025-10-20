@@ -1,13 +1,17 @@
-/* Mobile-first, matches your screenshots, then scales up */
 .shiftx-page {
-  background: #f6f7fb;
-  min-height: 100%;
-  padding: 16px;
+ 
+  --sidebar-w: 256px;      
+  --shell-gutter: 24px;   
 
-  .panel {
-    max-width: 420px;
-    margin: 0 auto;
-  }
+  background: #f6f7fb;
+  min-height: 100vh;
+
+
+  width: min(1100px, calc(100vw - var(--sidebar-w) - (2 * var(--shell-gutter))));
+  margin-left: calc(var(--sidebar-w) + var(--shell-gutter));
+  padding: var(--shell-gutter) 0 32px;
+
+  .panel { width: 100%; max-width: none; }
 
   .title {
     text-align: center;
@@ -146,23 +150,17 @@
         }
       }
 
-      .approve {
-        background: #10b981; color: #fff;
-        &:hover { filter: brightness(1.05); }
-      }
-      .reject {
-        background: #ef4444; color: #fff;
-        &:hover { filter: brightness(1.05); }
-      }
+      .approve { background: #10b981; color: #fff; &:hover { filter: brightness(1.05); } }
+      .reject  { background: #ef4444; color: #fff; &:hover { filter: brightness(1.05); } }
     }
   }
 }
 
-/* Scales nicely on larger screens */
-@media (min-width: 640px) {
-  .shiftx-page .panel { max-width: 520px; }
-}
-
-@media (min-width: 1024px) {
-  .shiftx-page .panel { max-width: 720px; }
+@media (max-width: 1024px) {
+  .shiftx-page {
+    width: min(100%, 900px);
+    margin-left: auto;
+    margin-right: auto;
+    padding: 16px;
+  }
 }
