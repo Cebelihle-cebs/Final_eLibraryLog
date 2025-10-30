@@ -55,8 +55,8 @@
         transition: all 0.2s ease;
 
         &:focus {
-          outline: 2px solid #667eea;
-          border-color: #667eea;
+          outline: 2px solid #004E97;  // Updated blue
+          border-color: #004E97;        // Updated blue
         }
       }
 
@@ -67,7 +67,7 @@
     }
 
     .submit-btn {
-       background: #2867c5;
+      background: #004E97;  // Updated blue background
       color: white;
       border: none;
       border-radius: 8px;
@@ -81,7 +81,7 @@
       gap: 8px;
 
       &:hover {
-        background: #5a67d8;
+        background: darken(#004E97, 10%);  // Slightly darker on hover
       }
 
       &:disabled {

@@ -90,6 +90,9 @@ function AdminDashboard() {
             <button onClick={() => navigate("/admin/disruption")}>
               View Disruption Reports
             </button>
+            <button onClick={() => navigate("/admin/generate-report")}>
+              Generate Report
+            </button>
           </div>
         </div>
 

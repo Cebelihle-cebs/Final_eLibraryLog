@@ -1,4 +1,3 @@
-// src/pages/StudentDashboard.jsx
 import React, { useContext } from "react";
 import "../styles/StudentDashboard.scss";
 import {
@@ -7,7 +6,8 @@ import {
   ArrowLeftRight,
   Clock,
   Sun,
-  Bell
+  Bell,
+  Upload
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ReportContext } from "../context/ReportContext";
@@ -16,7 +16,7 @@ function StudentDashboard() {
   const navigate = useNavigate();
   const { reports } = useContext(ReportContext);
 
-  // Mock data for the dashboard sections
+  // Mock data
   const upcomingShift = {
     date: "Wednesday, Oct 26",
     time: "10:00 AM - 02:00 PM",
@@ -55,18 +55,9 @@ function StudentDashboard() {
     <div className="dashboard-container">
       {/* Main Content Area */}
       <div className="main-content">
-        {/* Dashboard Header */}
-        <div className="dashboard-header">
-          <h1>Dashboard</h1>
-          <button className="back-button">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M19 12H5M5 12L12 5M5 12L12 19" />
-            </svg>
-          </button>
-        </div>
 
         {/* Welcome Section */}
-        <div className="welcome-section">
+        <div className="welcome-section" style={{ marginTop: "10px" }}>
           <h2>Welcome Back, Student!</h2>
           <p>Here's a quick overview of your upcoming shifts and activities. Stay organized!</p>
         </div>
@@ -84,7 +75,7 @@ function StudentDashboard() {
             <p className="shift-time">{upcomingShift.time}</p>
             <div className="shift-status">{upcomingShift.status}</div>
             <p className="shift-location">{upcomingShift.location}</p>
-            <button 
+            <button
               className="view-schedule-btn"
               onClick={() => navigate("/schedule")}
             >
@@ -95,19 +86,19 @@ function StudentDashboard() {
 
         {/* Quick Actions */}
         <div className="quick-actions-row">
-          <button 
+          <button
             className="action-button primary"
             onClick={() => navigate("/leave")}
           >
             <FileText size={20} />
             <span>Request Leave</span>
           </button>
-          <button 
+          <button
             className="action-button secondary"
-            onClick={() => navigate("/shift-exchange")}
+            onClick={() => navigate("/upload-proof-page")}
           >
-            <ArrowLeftRight size={20} />
-            <span>Shift Exchange</span>
+            <Upload size={20} />
+            <span>Leave Request Submision </span>
           </button>
         </div>
 
@@ -137,7 +128,7 @@ function StudentDashboard() {
             <div className="section-icon">
               <Sun size={20} />
             </div>
-            <h3>Remaining leave</h3>
+            <h3>Remaining Leave</h3>
           </div>
           <div className="leave-summary">
             <p className="leave-days">{remainingLeave.days}</p>
@@ -151,9 +142,7 @@ function StudentDashboard() {
           <div className="notifications-list">
             {notifications.map((notification) => (
               <div key={notification.id} className="notification-item">
-                <div className="notification-icon">
-                  {notification.icon}
-                </div>
+                <div className="notification-icon">{notification.icon}</div>
                 <div className="notification-content">
                   <h4>{notification.title}</h4>
                   <p>{notification.message}</p>
@@ -162,12 +151,15 @@ function StudentDashboard() {
               </div>
             ))}
           </div>
-          <button className="view-all-btn">
+          <button
+            className="view-all-btn"
+            onClick={() => navigate("/student-notifications")}
+          >
             View All Notifications
           </button>
         </div>
 
-        {/* Disruption Reports Section (optional, if needed) */}
+        {/* Disruption Reports Section */}
         {reports.length > 0 && (
           <div className="section-card">
             <h3>Disruption Reports</h3>

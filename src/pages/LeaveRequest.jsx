@@ -1,3 +1,4 @@
+//LeaveRequest.jsx
 import React, { useState } from "react";
 import { Calendar, Send, FileText, Upload } from "lucide-react";
 import "../styles/LeaveRequest.scss";
