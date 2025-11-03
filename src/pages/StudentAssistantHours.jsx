@@ -8,29 +8,22 @@ function StudentAssistantHours() {
   );
   const [hoursData, setHoursData] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
 
   // Mock data for student assistant hours
   const mockHoursData = [
-    { id: 1, name: "Alice Johnson", hours: 156 },
-    { id: 2, name: "Bob Williams", hours: 182 },
-    { id: 3, name: "Charlie Brown", hours: 145 },
-    { id: 4, name: "Diana Prince", hours: 198 },
-    { id: 5, name: "Eve Adams", hours: 170 },
+    { id: 1, name: "Alice Johnson", hours: 15 },
+    { id: 2, name: "Bob Williams", hours: 18 },
+    { id: 3, name: "Charlie Brown", hours: 12 },
+    { id: 4, name: "Diana Prince", hours: 16 },
+    { id: 5, name: "Eve Adams", hours: 14 },
   ];
 
   useEffect(() => {
     setLoading(true);
-    setError(null);
 
     setTimeout(() => {
-      try {
-        setHoursData(mockHoursData);
-        setLoading(false);
-      } catch (err) {
-        setError("Failed to load student assistant hours data.");
-        setLoading(false);
-      }
+      setHoursData(mockHoursData);
+      setLoading(false);
     }, 800);
   }, [selectedMonth]);
 
@@ -56,20 +49,6 @@ function StudentAssistantHours() {
         <div className="loading-container">
           <div className="loading-spinner"></div>
           <p>Loading student assistant hours...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="student-assistant-hours-page">
-        <div className="page-header">
-          <h1>Student Assistant Hours</h1>
-        </div>
-        <div className="error-message">
-          <p>{error}</p>
-          <button onClick={() => window.location.reload()}>Retry</button>
         </div>
       </div>
     );

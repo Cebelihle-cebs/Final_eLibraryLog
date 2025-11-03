@@ -30,7 +30,7 @@ function AdminSidebar({ isOpen, toggleSidebar }) {
     { name: "Schedule", path: "/admin/view-schedules", icon: <ClipboardList size={18} /> },
     { name: "View Leaves", path: "/admin/view-leaves", icon: <CalendarCheck2 size={18} /> },
     { name: "Shift Exchange", path: "/admin/view-shift-exchanges", icon: <ArrowLeftRight size={18} /> },
-    { name: "Add Student Assistant", path: "/admin/students", icon: <UserPlus size={18} /> },
+    
     { name: "Report Disruption", path: "/admin/disruption", icon: <AlertTriangle size={18} /> },
     { name: "Manage Student Assistant", path: "/admin/manage-student-assistants", icon: <Users size={18} /> },
     { name: "Notifications", path: "/admin/notifications", icon: <Bell size={18} /> },

@@ -18,7 +18,7 @@ function Welcome() {
       style={{ backgroundImage: `url(${libraryBg})` }}
     >
       <div className="welcome-content">
-        <h1>E-LibraryLog</h1>
+        <h1>e-LibraryLog</h1>
         <p>Smarter Scheduling, Better Balance.</p>
         <button className="get-started-btn" onClick={handleGetStarted}>
           Get Started

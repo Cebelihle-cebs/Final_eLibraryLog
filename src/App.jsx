@@ -26,7 +26,7 @@ import AdminDashboard from "./pages/AdminDashboard";
 
 import ViewLeave from "./pages/ViewLeave";
 import ViewShiftExchange from "./pages/ViewShiftExchange";
-import AddStudentAssistant from "./pages/AddStudentAssistant";
+
 import ViewSchedule from "./pages/ViewSchedule";
 import MonthlyReport from "./pages/MonthlyReport";
 import NotificationPage from "./pages/NotificationPage";
@@ -87,7 +87,7 @@ function App() {
               path="/admin/students"
               element={
                 <AdminLayout>
-                  <AddStudentAssistant />
+                  <AdminManageStudentAssistant />
                 </AdminLayout>
               }
             />
