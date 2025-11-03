@@ -11,26 +11,26 @@ function GenerateReport() {
       label: "Total Hours",
       value: "888",
       description: "Across all assistants",
-      icon: <Clock size={18} />,
+      icon: <Clock size={18} color="blue" />,
     },
     {
       label: "Total Shifts",
       value: "111",
       description: "Completed this month",
-      icon: <CheckCircle size={18} />,
+      icon: <CheckCircle size={18} color="blue" />,
     },
     {
       label: "Leave Days",
       value: "9",
       description: "Total days off taken",
-      icon: <FileText size={18} />,
+      icon: <FileText size={18} color="blue" />,
     },
     {
-      label: "Avg Coverage",
-      value: "94.5%",
-      description: "Monthly average",
-      icon: <Users size={18} />,
-      isCoverage: true,
+      label: "Total Assistants",
+      value: 3,
+      description: "Current active assistants",
+      icon: <Users size={18} color="blue" />,
+      isAssistants: true,
     },
   ];
 
@@ -62,7 +62,8 @@ function GenerateReport() {
   ];
 
   const generateCSV = () => {
-    let csv = "Student Name,Total Hours,Number of Shifts,Leave Days,Shift Exchanges,Avg Hours/Shift\n";
+    let csv =
+      "Student Name,Total Hours,Number of Shifts,Leave Days,Shift Exchanges,Avg Hours/Shift\n";
     performanceData.forEach((entry) => {
       csv += `${entry.name},${entry.hours},${entry.shifts},${entry.leaves},${entry.exchanges},${entry.avg}\n`;
     });
@@ -86,6 +87,7 @@ function GenerateReport() {
 
   return (
     <div className="monthly-report-page">
+      {/* Header */}
       <div className="report-header">
         <div>
           <h1>Generate Report</h1>
@@ -126,7 +128,9 @@ function GenerateReport() {
           <tbody>
             {performanceData.map((entry, index) => (
               <tr key={index}>
-                <td><strong>{entry.name}</strong></td>
+                <td>
+                  <strong>{entry.name}</strong>
+                </td>
                 <td>{entry.hours}</td>
                 <td>{entry.shifts}</td>
                 <td>{entry.leaves}</td>
@@ -137,7 +141,7 @@ function GenerateReport() {
           </tbody>
         </table>
 
-        {/* 🔽 Dates below the table */}
+        {/* Date Range Inputs */}
         <div className="date-range">
           <div className="date-input">
             <label>Start Date:</label>
@@ -158,7 +162,7 @@ function GenerateReport() {
           </div>
         </div>
 
-        {/* 📥 Download Button */}
+        {/* Download Button */}
         <div className="download-section">
           <button className="download-btn" onClick={handleDownload}>
             ⬇ Download Report
