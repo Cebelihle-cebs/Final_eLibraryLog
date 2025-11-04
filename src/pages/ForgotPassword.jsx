@@ -12,21 +12,22 @@ function ForgotPassword() {
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    // basic @tut.ac.za validation
-    if (!/^[\w.-]+@tut\.ac\.za$/.test(email)) {
-      setError("Please use a valid TUT email address");
+    // ✅ Allow both @tut.ac.za and @tut4life.ac.za emails
+    const validEmail = /^[\w.-]+@(tut\.ac\.za|tut4life\.ac\.za)$/i.test(email.trim());
+    if (!validEmail) {
+      setError("Please use a valid TUT or TUT4Life email address");
       return;
     }
 
     setError("");
 
-    // 🔐 Mock: create a reset token and store it
+    
     const token = Math.random().toString(36).slice(2);
     localStorage.setItem("resetToken", JSON.stringify({ email, token, created: Date.now() }));
 
     setSent(true);
 
-    // after a short pause, go to reset page with email prefilled
+   
     setTimeout(() => {
       navigate(`/reset-password?email=${encodeURIComponent(email)}`);
     }, 800);
@@ -41,7 +42,9 @@ function ForgotPassword() {
           </button>
 
           <h2 className="form-title">Forgot Password</h2>
-          <p className="form-subtitle">Enter your email and we’ll send you a link to reset your password</p>
+          <p className="form-subtitle">
+            Enter your TUT or TUT4Life email and we’ll send you a link to reset your password.
+          </p>
 
           {error && <p style={{ color: "red" }}>{error}</p>}
           {sent && <p style={{ color: "green" }}>Reset link sent! Redirecting…</p>}
@@ -56,7 +59,7 @@ function ForgotPassword() {
                   id="fp-email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@tut.ac.za"
+                  placeholder="Enter your email"
                   required
                 />
               </div>
