@@ -1,7 +1,6 @@
-// Login.jsx
 import React, { useState } from "react";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import "../styles/Login.scss";
 import logo from "../assets/tut.png";
 
@@ -12,32 +11,17 @@ function Login() {
   const [error, setError] = useState("");
   const navigate = useNavigate();
 
-  // ✅ Mock users now have campus + role
+  // ✅ Mock users with campus + role
   const users = [
-    {
-      email: "admin@tut.ac.za",
-      password: "admin123",
-      role: "admin",
-      campus: "Admin", // just to have something
-    },
-    {
-      email: "student@tut.ac.za",
-      password: "student123",
-      role: "student",
-      campus: "eMalahleni",
-    },
-    {
-      email: "student1@tut.ac.za",
-      password: "student123",
-      role: "student",
-      campus: "Polokwane",
-    },
+    { email: "admin@tut.ac.za",   password: "admin123",   role: "admin",   campus: "Admin" },
+    { email: "student@tut.ac.za", password: "student123", role: "student", campus: "eMalahleni" },
+    { email: "student1@tut.ac.za", password: "student123", role: "student", campus: "Polokwane" },
   ];
 
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    // ✅ Validate that email ends with @tut.ac.za
+    // ✅ Validate @tut.ac.za emails
     if (!/^[\w.-]+@tut\.ac\.za$/.test(email)) {
       setError("Please use a valid TUT email address ");
       return;
@@ -51,34 +35,22 @@ function Login() {
     if (matchedUser) {
       setError("");
 
-      // ✅ Save user to localStorage so Sidebar/App can read campus
+      // Save for campus-based UI
       localStorage.setItem("user", JSON.stringify(matchedUser));
-      localStorage.setItem("campus", matchedUser.campus); // quick access
+      localStorage.setItem("campus", matchedUser.campus);
 
-      // Admin login
       if (matchedUser.role === "admin") {
         navigate("/admin");
-      }
-
-      // Student login
-      if (matchedUser.role === "student") {
-        // ✅ Send notification to admin
+      } else {
+        // Notify admin (mock)
         const newNotification = {
           id: Date.now(),
           message: `Student ${email} logged in.`,
           timestamp: new Date().toLocaleString(),
           read: false,
         };
-
-        const existingNotifications =
-          JSON.parse(localStorage.getItem("adminNotifications")) || [];
-
-        localStorage.setItem(
-          "adminNotifications",
-          JSON.stringify([newNotification, ...existingNotifications])
-        );
-
-        // ✅ Redirect student
+        const existing = JSON.parse(localStorage.getItem("adminNotifications")) || [];
+        localStorage.setItem("adminNotifications", JSON.stringify([newNotification, ...existing]));
         navigate("/dashboard");
       }
     } else {
@@ -102,6 +74,7 @@ function Login() {
           {error && <p style={{ color: "red" }}>{error}</p>}
 
           <form onSubmit={handleSubmit}>
+            {/* Email */}
             <div className="input-group">
               <label htmlFor="email">Email</label>
               <div className="input-wrapper">
@@ -116,6 +89,7 @@ function Login() {
               </div>
             </div>
 
+            {/* Password + forgot link (right-aligned) */}
             <div className="input-group">
               <label htmlFor="password">Password</label>
               <div className="input-wrapper password-wrapper">
@@ -131,9 +105,17 @@ function Login() {
                   type="button"
                   className="password-toggle-btn"
                   onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label="Toggle password visibility"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
+              </div>
+
+              {/* 🔗 Right-aligned forgot password */}
+              <div className="forgot-password-container">
+                <Link to="/forgot-password" className="forgot-password-link">
+                  Forgot password?
+                </Link>
               </div>
             </div>
 

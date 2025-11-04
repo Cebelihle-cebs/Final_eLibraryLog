@@ -40,15 +40,26 @@ import Welcome from "./pages/Welcome";
 import UploadProofPage from "./pages/UploadProofPage";
 import WeeklySchedule from "./pages/WeeklySchedule";
 
+
+//Resetting password
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
+
+
 function App() {
   return (
     <ReportProvider>
       <ShiftExchangeProvider>
         <Router>
+
+
           <Routes>
             {/* 🔐 Public Routes */}
             <Route path="/" element={<Welcome />} />
             <Route path="/login" element={<Login />} />
+
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+     <Route path="/reset-password" element={<ResetPassword />} />
 
             {/* 🧑‍💼 Admin Routes */}
             <Route
