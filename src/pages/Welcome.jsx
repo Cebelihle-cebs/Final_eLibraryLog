@@ -2,7 +2,7 @@
 // src/pages/Welcome.jsx
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import libraryBg from "../assets/library1.jpg"; // Import your background image
+import libraryBg from "../assets/library1.jpg"; 
 import "../styles/Welcome.scss";
 
 function Welcome() {

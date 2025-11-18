@@ -1,122 +1,301 @@
-import React, { useState, useEffect } from "react";
+// src/pages/ViewLeave.jsx
+import React, { useEffect, useState } from "react";
 import "../styles/ViewLeave.scss";
 
+const API_BASES = [
+  "http://localhost:3100/api/v1/leave-requests",  
+  "http://localhost:3100/api/v1/leaveRequest",    
+];
+
+//  auth helpers (same pattern as other pages) 
+const getStoredToken = () =>
+  localStorage.getItem("token") ||
+  localStorage.getItem("accessToken") ||
+  localStorage.getItem("jwt") ||
+  localStorage.getItem("authToken");
+
+const getAuthHeaders = () => {
+  const token = getStoredToken();
+  return {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+};
+
+function formatDate(d) {
+  if (!d) return "-";
+  const date = typeof d === "string" ? new Date(d) : d;
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleDateString();
+}
+
+function prettifyStatus(status) {
+  if (!status) return "-";
+  const up = String(status).toUpperCase();
+  if (up === "PENDING") return "Pending";
+  if (up === "APPROVED") return "Approved";
+  if (up === "DECLINED") return "Declined";
+  return status;
+}
+
 function ViewLeave() {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const [leaveRequests, setLeaveRequests] = useState([]);
 
-  // ✅ Load leave requests from localStorage
+  //LOAD LEAVES FROM BACKEND (only Emalahleni, filtered server-side) 
   useEffect(() => {
-    const storedRequests = JSON.parse(localStorage.getItem("leaveRequests")) || [];
-    setLeaveRequests(storedRequests);
+    const fetchLeaveRequests = async () => {
+      setLoading(true);
+      setError("");
+
+      let success = false;
+
+      for (const base of API_BASES) {
+        try {
+          const res = await fetch(`${base}/displayLeaveRequests`, {
+            method: "GET",
+            headers: getAuthHeaders(),
+            credentials: "include",
+          });
+
+          if (res.ok) {
+            const data = await res.json();
+
+            const rawList = Array.isArray(data)
+              ? data
+              : Array.isArray(data.data)
+              ? data.data
+              : Array.isArray(data.leaveRequests)
+              ? data.leaveRequests
+              : [];
+
+            const mapped = rawList.map((lr) => {
+              const sa = lr.studentAssistant || lr.student_assistant || lr.assistant || {};
+              const user = sa.user || {};
+              return {
+                id: lr.leave_id || lr.id,
+                studentName: sa.name || lr.studentName || lr.student_name || "Unknown",
+                email: user.email || lr.email || "Unknown",
+                campus: sa.campus || lr.campus || "Unknown",
+                type: lr.leave_type || lr.type || "-",
+                reason: lr.reason || "-",
+                status: lr.isGranted || lr.status || "PENDING",
+                startDate: lr.start_Date || lr.startDate,
+                endDate: lr.end_date || lr.endDate,
+              };
+            });
+
+            setLeaveRequests(mapped);
+            success = true;
+            break;
+          }
+
+         
+          if (res.status === 404) {
+            continue;
+          }
+
+         
+          const text = await res.text();
+          throw new Error(`HTTP ${res.status}: ${text || "Unknown error"}`);
+        } catch (err) {
+          console.error("Error loading leave requests from", base, err);
+          // keep looping bases; final error handled below
+        }
+      }
+
+      if (!success) {
+        setError("Failed to load leave requests (status 404)");
+      }
+
+      setLoading(false);
+    };
+
+    fetchLeaveRequests();
   }, []);
 
-  // ✅ Send student notification
-  const sendNotification = (studentEmail, status, reason, startDate, endDate) => {
-    const existing = JSON.parse(localStorage.getItem("studentNotifications")) || [];
+  
+  const sendStudentNotification = (studentEmail, status, reason, startDate, endDate) => {
+    const existing =
+      JSON.parse(localStorage.getItem("studentNotifications")) || [];
     const newNotification = {
       id: Date.now(),
       title: "Leave Request Update",
-      message: `Your leave request from ${startDate} to ${endDate} has been ${status.toUpperCase()}. Reason: ${reason}`,
+      message: `Your leave request from ${formatDate(
+        startDate
+      )} to ${formatDate(endDate)} has been ${status.toUpperCase()}. Reason: ${
+        reason || "N/A"
+      }`,
       timestamp: new Date().toLocaleString(),
       read: false,
+      email: studentEmail,
     };
-    const updated = [newNotification, ...existing];
-    localStorage.setItem("studentNotifications", JSON.stringify(updated));
+    localStorage.setItem(
+      "studentNotifications",
+      JSON.stringify([newNotification, ...existing])
+    );
   };
 
-  // ✅ Approve handler
-  const handleApprove = (id) => {
-    const confirmApprove = window.confirm("Are you sure you want to approve this leave request?");
-    if (!confirmApprove) return;
+  // APPROVE / REJECT – hits /updateLeaveRequest
+  const updateLeaveStatus = async (leaveId, newStatus) => {
+    try {
+      setLoading(true);
+      setError("");
 
-    const approvedRequest = leaveRequests.find((req) => req.id === id);
-    if (!approvedRequest) return;
+      let success = false;
 
-    sendNotification(
-      approvedRequest.email,
+      for (const base of API_BASES) {
+        try {
+          const res = await fetch(`${base}/updateLeaveRequest`, {
+            method: "PUT",
+            headers: getAuthHeaders(),
+            credentials: "include",
+            body: JSON.stringify({
+              leave_id: leaveId,
+              isGranted: newStatus, // "APPROVED" or "DECLINED"
+            }),
+          });
+
+          if (res.ok) {
+            const data = await res.json();
+            console.log("Leave updated:", data);
+
+            const updated = leaveRequests.map((lr) =>
+              lr.id === leaveId ? { ...lr, status: newStatus } : lr
+            );
+            setLeaveRequests(updated);
+            success = true;
+            break;
+          }
+
+          if (res.status === 404) {
+            continue; 
+          }
+
+          const text = await res.text();
+          throw new Error(`HTTP ${res.status}: ${text || "Unknown error"}`);
+        } catch (err) {
+          console.error("Error updating leave status via API", err);
+        }
+      }
+
+      if (!success) {
+        setError("Failed to update leave request (endpoint not found)");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApprove = (leave) => {
+    if (
+      !window.confirm(
+        `Approve leave request for ${leave.studentName} (${formatDate(
+          leave.startDate
+        )} → ${formatDate(leave.endDate)})?`
+      )
+    ) {
+      return;
+    }
+    updateLeaveStatus(leave.id, "APPROVED");
+    sendStudentNotification(
+      leave.email,
       "approved",
-      approvedRequest.reason,
-      approvedRequest.startDate,
-      approvedRequest.endDate
+      leave.reason,
+      leave.startDate,
+      leave.endDate
     );
-
-    const updated = leaveRequests.filter((req) => req.id !== id);
-    setLeaveRequests(updated);
-    localStorage.setItem("leaveRequests", JSON.stringify(updated));
   };
 
-  // ✅ Reject handler
-  const handleReject = (id) => {
-    const confirmReject = window.confirm("Are you sure you want to reject this leave request?");
-    if (!confirmReject) return;
-
-    const rejectedRequest = leaveRequests.find((req) => req.id === id);
-    if (!rejectedRequest) return;
-
-    sendNotification(
-      rejectedRequest.email,
+  const handleReject = (leave) => {
+    if (
+      !window.confirm(
+        `Reject leave request for ${leave.studentName} (${formatDate(
+          leave.startDate
+        )} → ${formatDate(leave.endDate)})?`
+      )
+    ) {
+      return;
+    }
+    updateLeaveStatus(leave.id, "DECLINED");
+    sendStudentNotification(
+      leave.email,
       "rejected",
-      rejectedRequest.reason,
-      rejectedRequest.startDate,
-      rejectedRequest.endDate
+      leave.reason,
+      leave.startDate,
+      leave.endDate
     );
-
-    const updated = leaveRequests.filter((req) => req.id !== id);
-    setLeaveRequests(updated);
-    localStorage.setItem("leaveRequests", JSON.stringify(updated));
   };
 
   return (
-    <div className="leave-request-page">
-      <h1 className="page-title">All Leave Requests</h1>
-      <p className="page-subtitle">Student assistants requesting time off</p>
+    <div className="leave-request-page admin-view">
+      <h1 className="page-title">Leave Requests</h1>
+      <p className="page-subtitle">
+        Student assistants requesting time off (Emalahleni campus only)
+      </p>
+
+      {error && <p className="status-message error">{error}</p>}
+      {loading && <p className="status-message info">Loading leave requests…</p>}
 
       <div className="leave-table-container">
         <table className="leave-table">
           <thead>
             <tr>
+              <th>Student</th>
               <th>Email</th>
-              <th>Start Date</th>
-              <th>End Date</th>
-              <th>Reason</th>
+              <th>Campus</th>
               <th>Type</th>
+              <th>Start</th>
+              <th>End</th>
+              <th>Reason</th>
               <th>Status</th>
-              <th>Actions</th>
+              <th style={{ width: "150px" }}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {leaveRequests.length === 0 ? (
               <tr>
-                <td colSpan="7" style={{ textAlign: "center" }}>
-                  No leave requests yet.
+                <td colSpan={9} style={{ textAlign: "center" }}>
+                  {loading ? "Loading…" : "No leave requests found."}
                 </td>
               </tr>
             ) : (
-              leaveRequests.map((request) => (
-                <tr key={request.id}>
-                  <td>{request.email}</td>
-                  <td>{request.startDate}</td>
-                  <td>{request.endDate}</td>
-                  <td>{request.reason}</td>
-                  <td>{request.type}</td>
+              leaveRequests.map((lr) => (
+                <tr key={lr.id}>
+                  <td>{lr.studentName}</td>
+                  <td>{lr.email}</td>
+                  <td>{lr.campus}</td>
+                  <td>{lr.type}</td>
+                  <td>{formatDate(lr.startDate)}</td>
+                  <td>{formatDate(lr.endDate)}</td>
+                  <td>{lr.reason}</td>
                   <td>
-                    <span className={`status-badge ${request.status}`}>
-                      {request.status}
+                    <span
+                      className={`status-badge ${String(lr.status)
+                        .toLowerCase()
+                        .trim()}`}
+                    >
+                      {prettifyStatus(lr.status)}
                     </span>
                   </td>
                   <td>
-                    <button
-                      className="approve-btn"
-                      onClick={() => handleApprove(request.id)}
-                    >
-                      Approve
-                    </button>
-                    <button
-                      className="reject-btn"
-                      onClick={() => handleReject(request.id)}
-                    >
-                      Reject
-                    </button>
+                    <div className="actions-cell">
+                      <button
+                        className="approve-btn"
+                        disabled={loading || lr.status === "APPROVED"}
+                        onClick={() => handleApprove(lr)}
+                      >
+                        Approve
+                      </button>
+                      <button
+                        className="reject-btn"
+                        disabled={loading || lr.status === "DECLINED"}
+                        onClick={() => handleReject(lr)}
+                      >
+                        Reject
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))

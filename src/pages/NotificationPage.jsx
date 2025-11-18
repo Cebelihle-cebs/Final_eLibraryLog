@@ -1,7 +1,28 @@
-//NotificationPage.jsx
+// src/pages/NotificationPage.jsx
 import React, { useState, useEffect } from "react";
 import { Send, ArrowLeft, Bell, Trash2, User } from "lucide-react";
 import "../styles/NotificationPage.scss";
+
+const normalizeCampus = (c) =>
+  (c || "").toString().trim().toUpperCase();
+
+const notificationBelongsToCampus = (notif, adminCampus) => {
+  if (!adminCampus) return true; // if we don't know admin campus, show everything
+
+  const notifCampus = normalizeCampus(
+    notif.studentCampus || notif.campus || notif.campusName || notif.Campus
+  );
+
+  // Old notifications with no campus → visible to everyone
+  if (!notifCampus) return true;
+
+  // Match exactly or with "POLOKWANE CAMPUS" vs "POLOKWANE"
+  if (notifCampus === adminCampus) return true;
+  if (notifCampus.includes(adminCampus)) return true;
+  if (adminCampus.includes(notifCampus)) return true;
+
+  return false;
+};
 
 function NotificationPage() {
   const [subject, setSubject] = useState("");
@@ -9,11 +30,13 @@ function NotificationPage() {
   const [selectedStudents, setSelectedStudents] = useState([]);
   const [status, setStatus] = useState("");
   const [isSending, setIsSending] = useState(false);
+
   const [loginNotifications, setLoginNotifications] = useState([]);
+  const [adminCampus, setAdminCampus] = useState("");
 
-  const testStudentEmail = "student@tut.ac.za"; // 👈 Always use this instead of "You"
+  const testStudentEmail = "student@tut.ac.za";
 
-  // Mock student data
+  // Mock student data for manual send
   const students = [
     { id: 1, name: "John Smith", email: "student@tut.ac.za" },
     { id: 2, name: "Jane Doe", email: "jane.doe@tut.ac.za" },
@@ -22,40 +45,78 @@ function NotificationPage() {
     { id: 5, name: "David Brown", email: "david.brown@tut.ac.za" },
   ];
 
-  // Load admin notifications from localStorage
+  /* ====== read admin campus from localStorage ====== */
   useEffect(() => {
-    const load = () => {
-      const stored = JSON.parse(localStorage.getItem("adminNotifications")) || [];
-      setLoginNotifications(stored);
-    };
-    load();
+    try {
+      const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
+      const rawCampus =
+        storedUser.campus ||
+        storedUser.adminCampus ||
+        storedUser.campusName ||
+        localStorage.getItem("campus") ||
+        "";
 
-    // keep page in sync when other tabs/pages write to localStorage
+      const campusNorm = normalizeCampus(rawCampus);
+      setAdminCampus(campusNorm);
+      console.log("[NotificationPage] admin campus:", campusNorm);
+    } catch (err) {
+      console.error("[NotificationPage] Failed to read campus", err);
+      setAdminCampus("");
+    }
+  }, []);
+
+  /* ====== load + filter admin notifications by campus ====== */
+  const reloadAdminNotifications = () => {
+    const all =
+      JSON.parse(localStorage.getItem("adminNotifications") || "[]") || [];
+
+    const filtered = all.filter((n) =>
+      notificationBelongsToCampus(n, adminCampus)
+    );
+
+    console.log(
+      "[NotificationPage] all adminNotifications:",
+      all.map((n) => ({ id: n.id, campus: n.campus || n.studentCampus }))
+    );
+    console.log(
+      "[NotificationPage] visible for",
+      adminCampus,
+      ":",
+      filtered.map((n) => ({ id: n.id, campus: n.campus || n.studentCampus }))
+    );
+
+    setLoginNotifications(filtered);
+  };
+
+  useEffect(() => {
+    reloadAdminNotifications();
+
     const onStorage = (e) => {
-      if (e.key === "adminNotifications") load();
+      if (e.key === "adminNotifications") reloadAdminNotifications();
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, []);
+    // re-run whenever adminCampus changes (switch admin)
+  }, [adminCampus]);
 
-  // Handle selecting students
+  /* ====== select students for manual send ====== */
   const handleStudentSelect = (studentId) => {
-    if (selectedStudents.includes(studentId)) {
-      setSelectedStudents(selectedStudents.filter((id) => id !== studentId));
-    } else {
-      setSelectedStudents([...selectedStudents, studentId]);
-    }
+    setSelectedStudents((prev) =>
+      prev.includes(studentId)
+        ? prev.filter((id) => id !== studentId)
+        : [...prev, studentId]
+    );
   };
 
   const handleSelectAll = () => {
     if (selectedStudents.length === students.length) {
       setSelectedStudents([]);
     } else {
-      setSelectedStudents(students.map((student) => student.id));
+      setSelectedStudents(students.map((s) => s.id));
     }
   };
 
-  // Send notification to selected students (manual admin message)
+  /* ====== send notification (admin → students, mock) ====== */
   const handleSendNotification = (e) => {
     e.preventDefault();
 
@@ -76,7 +137,6 @@ function NotificationPage() {
         }!`
       );
 
-      // Save notifications for selected students
       const newNotifications = selectedStudents.map((id) => {
         const student = students.find((s) => s.id === id);
         return {
@@ -86,7 +146,8 @@ function NotificationPage() {
           studentEmail: student.email,
           timestamp: new Date().toLocaleString(),
           read: false,
-          type: "manual-admin", // distinguish from shift-exchange
+          type: "manual-admin",
+          // could also attach campus here if you know which campus this list is for
         };
       });
 
@@ -98,33 +159,48 @@ function NotificationPage() {
         JSON.stringify([...newNotifications, ...existingStudentNotifs])
       );
 
-      // Reset form
       setSubject("");
       setMessage("");
       setSelectedStudents([]);
     }, 1200);
   };
 
-  const handleBack = () => {
-    window.history.back();
-  };
+  const handleBack = () => window.history.back();
 
-  // Mark admin notification as read
+  /* ====== mark as read / clear (campus-aware) ====== */
+
+  // mark a single notification as read in the global list, then re-filter
   const markAsRead = (id) => {
-    const updated = loginNotifications.map((n) =>
+    const all =
+      JSON.parse(localStorage.getItem("adminNotifications") || "[]") || [];
+
+    const updatedAll = all.map((n) =>
       n.id === id ? { ...n, read: true } : n
     );
-    setLoginNotifications(updated);
-    localStorage.setItem("adminNotifications", JSON.stringify(updated));
+
+    localStorage.setItem("adminNotifications", JSON.stringify(updatedAll));
+    reloadAdminNotifications();
   };
 
+  // clear ONLY notifications that belong to this admin's campus
   const clearAll = () => {
-    localStorage.removeItem("adminNotifications");
-    setLoginNotifications([]);
+    const all =
+      JSON.parse(localStorage.getItem("adminNotifications") || "[]") || [];
+
+    const remaining = all.filter(
+      (n) => !notificationBelongsToCampus(n, adminCampus)
+    );
+
+    localStorage.setItem("adminNotifications", JSON.stringify(remaining));
+    reloadAdminNotifications();
   };
 
-  const shiftExchangeNotifs = loginNotifications.filter((n) => n.type === "shift-exchange");
-  const otherNotifs = loginNotifications.filter((n) => n.type !== "shift-exchange");
+  const shiftExchangeNotifs = loginNotifications.filter(
+    (n) => n.type === "shift-exchange"
+  );
+  const otherNotifs = loginNotifications.filter(
+    (n) => n.type !== "shift-exchange"
+  );
 
   return (
     <div className="notification-page">
@@ -133,7 +209,12 @@ function NotificationPage() {
         <button className="back-button" onClick={handleBack}>
           <ArrowLeft size={20} />
         </button>
-        <h1>Admin Notifications</h1>
+        <div>
+          <h1>Admin Notifications</h1>
+          <p className="campus-label">
+            Campus: <strong>{adminCampus || "Unknown"}</strong>
+          </p>
+        </div>
       </div>
 
       {/* Shift Exchange Alerts */}
@@ -150,7 +231,9 @@ function NotificationPage() {
         </div>
 
         {shiftExchangeNotifs.length === 0 ? (
-          <p className="empty-msg">No shift exchange notifications yet.</p>
+          <p className="empty-msg">
+            No shift exchange notifications for this campus yet.
+          </p>
         ) : (
           <ul className="notification-list">
             {shiftExchangeNotifs
@@ -158,16 +241,22 @@ function NotificationPage() {
               .map((note) => (
                 <li
                   key={note.id}
-                  className={`notification-item ${note.read ? "read" : "unread"}`}
+                  className={`notification-item ${
+                    note.read ? "read" : "unread"
+                  }`}
                 >
                   <div className="notif-content">
                     <User size={18} className="notif-icon" />
                     <div>
-                      {/* 👇 Replace "You" with student@tut.ac.za */}
                       <p className="notif-message">
                         {note.message.replace(/\b[Yy]ou\b/, testStudentEmail)}
                       </p>
                       <span className="notif-time">{note.timestamp}</span>
+                      {note.studentCampus && (
+                        <span className="notif-campus">
+                          Campus: {note.studentCampus}
+                        </span>
+                      )}
                     </div>
                   </div>
                   {!note.read && (
@@ -198,7 +287,9 @@ function NotificationPage() {
         </div>
 
         {otherNotifs.length === 0 ? (
-          <p className="empty-msg">No other admin notifications.</p>
+          <p className="empty-msg">
+            No other admin notifications for this campus.
+          </p>
         ) : (
           <ul className="notification-list">
             {otherNotifs
@@ -206,16 +297,22 @@ function NotificationPage() {
               .map((note) => (
                 <li
                   key={note.id}
-                  className={`notification-item ${note.read ? "read" : "unread"}`}
+                  className={`notification-item ${
+                    note.read ? "read" : "unread"
+                  }`}
                 >
                   <div className="notif-content">
                     <User size={18} className="notif-icon" />
                     <div>
-                      {/* 👇 Also apply replacement here */}
                       <p className="notif-message">
                         {note.message.replace(/\b[Yy]ou\b/, testStudentEmail)}
                       </p>
                       <span className="notif-time">{note.timestamp}</span>
+                      {note.studentCampus && (
+                        <span className="notif-campus">
+                          Campus: {note.studentCampus}
+                        </span>
+                      )}
                     </div>
                   </div>
                   {!note.read && (
@@ -232,7 +329,7 @@ function NotificationPage() {
         )}
       </div>
 
-      {/* Send Notification Form (admin -> students) */}
+      {/* Send Notification Form (admin → students) */}
       <form onSubmit={handleSendNotification} className="notification-form">
         <h2 className="form-heading">
           <Send size={18} /> Send Notification
@@ -268,7 +365,10 @@ function NotificationPage() {
             <div className="selector-header">
               <input
                 type="checkbox"
-                checked={selectedStudents.length === students.length && students.length > 0}
+                checked={
+                  selectedStudents.length === students.length &&
+                  students.length > 0
+                }
                 onChange={handleSelectAll}
               />{" "}
               Select All ({selectedStudents.length}/{students.length})
@@ -290,7 +390,11 @@ function NotificationPage() {
           </div>
         </div>
 
-        <button type="submit" className="send-notification-btn" disabled={isSending}>
+        <button
+          type="submit"
+          className="send-notification-btn"
+          disabled={isSending}
+        >
           {isSending ? (
             <>
               <span className="loading-spinner"></span> Sending...
@@ -304,7 +408,11 @@ function NotificationPage() {
       </form>
 
       {status && (
-        <div className={`status-message ${status.startsWith("✅") ? "success" : "error"}`}>
+        <div
+          className={`status-message ${
+            status.startsWith("✅") ? "success" : "error"
+          }`}
+        >
           {status}
         </div>
       )}

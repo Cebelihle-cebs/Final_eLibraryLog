@@ -17,6 +17,9 @@ const useQuery = () => {
   return useMemo(() => new URLSearchParams(search), [search]);
 };
 
+const AUTH_BASE_URL = "http://localhost:3100/api/v1/auth";
+
+
 function ResetPassword() {
   const navigate = useNavigate();
   const q = useQuery();
@@ -35,17 +38,59 @@ function ResetPassword() {
   const match = pwd && pwd === pwd2;
   const canSubmit = strong && match;
 
-  const onSubmit = (e) => {
-    e.preventDefault();
-    setTouched(true);
-    if (!strong) { setErr("Password must meet all requirements."); setOk(""); return; }
-    if (!match)  { setErr("Passwords do not match."); setOk(""); return; }
+  const onSubmit = async (e) => {
+  e.preventDefault();
+  setTouched(true);
 
-    localStorage.removeItem("resetToken");
+  if (!strong) {
+    setErr("Password must meet all requirements.");
+    setOk("");
+    return;
+  }
+
+  if (!match) {
+    setErr("Passwords do not match.");
+    setOk("");
+    return;
+  }
+
+  // use already-defined values
+  const code = q.get("code"); // we already have q from the top
+
+  if (!email || !code) {
+    setErr("Missing email or code. Please restart the reset flow.");
+    return;
+  }
+
+  try {
+    const res = await fetch(`${AUTH_BASE_URL}/forgot-password/reset`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ email, code, newPassword: pwd }),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      setErr(data.message || "Failed to reset password");
+      return;
+    }
+
+    // SUCCESS
     setErr("");
-    setOk("✅ Password reset successful! Redirecting to login…");
+    setOk("Password reset successful! Redirecting…");
+
     setTimeout(() => navigate("/login"), 900);
-  };
+
+  } catch (error) {
+    console.error(error);
+    setErr("Server error.");
+  }
+};
+
+
+
 
   // show error border when user interacted and password not strong
   const showErrorBorder = touched && pwd.length > 0 && !strong;

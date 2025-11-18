@@ -1,15 +1,76 @@
-//ShiftExchange.jsx
-import React, { useState } from "react";
+// src/pages/ShiftExchange.jsx
+import React, { useState, useEffect } from "react";
 import { ArrowLeft, Clock, MapPin } from "lucide-react";
 import "../styles/ShiftExchange.scss";
 
 /* ===========================
-   NOTIFICATION HELPERS
+   API + AUTH HELPERS
+   =========================== */
+const SA_API_BASE = "http://localhost:3100/api/v1/student-assistants";
+const SHIFT_API_BASE = "http://localhost:3100/api/v1/shifts";
+const EXCHANGE_API_BASE = "http://localhost:3100/api/v1/shift-exchanges";
+
+const LOCATION_LABELS = {
+  1: "iCenter",
+  2: "Library",
+  3: "Computer Lab",
+  4: "Lecture Hall",
+};
+
+const getStoredToken = () =>
+  localStorage.getItem("token") ||
+  localStorage.getItem("accessToken") ||
+  localStorage.getItem("jwt") ||
+  localStorage.getItem("authToken");
+
+const getAuthHeaders = () => {
+  const token = getStoredToken();
+  return {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+};
+
+const pad = (n) => (n < 10 ? `0${n}` : `${n}`);
+
+/* Convert start/end UTC timestamps to "HH:MM AM – HH:MM PM" */
+const formatTimeRange = (startUTC, endUTC) => {
+  if (!startUTC || !endUTC) return "";
+  const start = new Date(startUTC);
+  const end = new Date(endUTC);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "";
+
+  const fmt = (d) => {
+    const h = d.getHours();
+    const m = pad(d.getMinutes());
+    const suffix = h >= 12 ? "PM" : "AM";
+    const h12 = ((h + 11) % 12) + 1;
+    return `${h12}:${m} ${suffix}`;
+  };
+
+  return `${fmt(start)} – ${fmt(end)}`;
+};
+
+const deriveLocation = (shift) => {
+  const locId =
+    shift?.schedule?.loc_id ??
+    shift?.schedule?.location_id ??
+    shift?.loc_id ??
+    shift?.location_id ??
+    null;
+
+  if (locId && LOCATION_LABELS[locId]) return LOCATION_LABELS[locId];
+  if (locId) return `Location #${locId}`;
+  return "iCenter";
+};
+
+/* ===========================
+   NOTIFICATION HELPERS (UI-only)
    =========================== */
 const addAdminNotification = (message) => {
   const item = {
     id: Date.now(),
-    type: "shift-exchange",          // useful for filtering on the admin page
+    type: "shift-exchange",
     message,
     timestamp: new Date().toLocaleString(),
     read: false,
@@ -19,7 +80,6 @@ const addAdminNotification = (message) => {
 };
 
 const addStudentNotification = (target, message) => {
-  // `target` can be an email, user id, or display name (mock for now)
   const item = {
     id: Date.now(),
     to: target,
@@ -34,112 +94,401 @@ const addStudentNotification = (target, message) => {
 };
 
 const getCurrentStudentName = () => {
-  // replace with your auth user (e.g., from context/JWT)
-  const saved = JSON.parse(localStorage.getItem("currentUser"));
+  const saved =
+    JSON.parse(localStorage.getItem("currentUser") || "null") ||
+    JSON.parse(localStorage.getItem("user") || "null");
   return saved?.name || "You";
 };
 
+/* Encode colleague's shift id into reason text so we can
+   recover it later on the receiver side, without changing backend. */
+const encodeReason = (plainReason, colleagueShiftId) => {
+  const base = (plainReason || "").trim();
+  return `${base}||returnShiftId=${colleagueShiftId}`;
+};
+
+const decodeReason = (rawReason) => {
+  if (!rawReason) return { display: "", returnShiftId: null };
+  const [display, meta] = rawReason.split("||");
+  let returnShiftId = null;
+
+  if (meta && meta.startsWith("returnShiftId=")) {
+    const id = parseInt(meta.replace("returnShiftId=", ""), 10);
+    if (!Number.isNaN(id)) returnShiftId = id;
+  }
+
+  return { display: display || "", returnShiftId };
+};
+
 export default function ShiftExchange() {
-  // tabs
   const [activeTab, setActiveTab] = useState("send"); // 'send' | 'received'
 
-  // form state
+  // send form state
   const [selectedYourShift, setSelectedYourShift] = useState("");
   const [selectedColleagueShift, setSelectedColleagueShift] = useState("");
   const [message, setMessage] = useState("");
+
   const [status, setStatus] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const [loadingShifts, setLoadingShifts] = useState(false);
 
-  // --- mock data (replace with API later) ---
-  const yourShifts = [
-    { id: "y1", date: "2025-10-13", time: "08:00 AM – 12:00 PM", location: "Icenter 1" },
-    { id: "y2", date: "2025-10-15", time: "08:00 AM – 12:00 PM", location: "Icenter 3" },
-    { id: "y3", date: "2025-10-17", time: "08:00 AM – 12:00 PM", location: "Icenter 1" },
-    { id: "y4", date: "2025-10-20", time: "04:00 PM – 08:00 PM", location: "Library Building" },
-  ];
+  // loaded from backend
+  const [yourShifts, setYourShifts] = useState([]);
+  const [colleagueShifts, setColleagueShifts] = useState([]);
+  const [sentRequests, setSentRequests] = useState([]);
+  const [receivedRequests, setReceivedRequests] = useState([]);
 
-  const colleagueShifts = [
-    { id: "c1", who: "Charlie", date: "2025-10-14", time: "08:00 AM – 12:00 PM", location: "Icenter 2" },
-    { id: "c2", who: "Alice",   date: "2025-10-15", time: "12:00 PM – 04:00 PM", location: "Icenter 3" },
-    { id: "c3", who: "Bob",     date: "2025-10-17", time: "04:00 PM – 10:00 PM", location: "Icenter 1" },
-  ];
+  // share with everyone
+  const [shareShiftId, setShareShiftId] = useState("");
+  const [sharedShifts, setSharedShifts] = useState([]);
+  const [postedShifts, setPostedShifts] = useState([]);
 
-  const [sentRequests, setSentRequests] = useState([
-    {
-      id: "s1",
-      with: "Charlie",
-      status: "Pending",
-      their: { date: "2025-10-14", time: "08:00 AM – 12:00 PM", location: "Icenter 2" },
-      yours: { date: "2025-10-13", time: "08:00 AM – 12:00 PM", location: "Icenter 1" },
-      message: "sick",
-    },
-  ]);
+  useEffect(() => {
+    const loadEverything = async () => {
+      try {
+        setLoadingShifts(true);
+        setStatus("");
 
-  const [receivedRequests, setReceivedRequests] = useState([
-    {
-      id: "r1",
-      from: "Alice",
-      status: "Pending",
-      theirShift: { date: "2025-10-15", time: "12:00 PM – 04:00 PM", location: "Icenter 3" },
-      yourShift:  { date: "2025-10-15", time: "08:00 AM – 12:00 PM", location: "Icenter 3" },
-      message: "Can we swap because of a doctor appointment?",
-    },
-    {
-      id: "r2",
-      from: "Bob",
-      status: "Accepted",
-      theirShift: { date: "2025-10-17", time: "04:00 PM – 10:00 PM", location: "Icenter 1" },
-      yourShift:  { date: "2025-10-17", time: "08:00 AM – 12:00 PM", location: "Icenter 1" },
-      message: "",
-    },
-  ]);
+        const myShifts = await loadYourUpcomingShifts();
+        await loadColleagueUpcomingShifts();
 
-  // --- share with everyone ---
-  const [shareShiftId, setShareShiftId] = useState("y1");
-  const [sharedShifts, setSharedShifts] = useState([
-    { id: "sh1", date: "2025-10-13", time: "08:00 AM – 12:00 PM", location: "Icenter 1", who: "You" },
-  ]);
-  const [postedShifts] = useState([
-    { id: "p1", date: "2025-10-14", time: "12:00 PM – 04:00 PM", location: "Icenter 2", who: "Alice" },
-    { id: "p2", date: "2025-10-15", time: "04:00 PM – 10:00 PM", location: "Icenter 3", who: "Bob" },
-  ]);
+        await Promise.all([
+          loadMyExchanges(),
+          loadPendingRequests(myShifts),
+        ]);
+      } catch (err) {
+        console.error("Error bootstrapping shift exchange:", err);
+        setStatus(`❌ ${err.message || "Failed to load shift exchange data."}`);
+      } finally {
+        setLoadingShifts(false);
+      }
+    };
+
+    loadEverything();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* ===========================
-     ACTIONS
+     LOADERS
      =========================== */
-  function handleSendRequest(e) {
+
+  const loadYourUpcomingShifts = async () => {
+    const res = await fetch(`${SA_API_BASE}/myShifts`, {
+      method: "GET",
+      headers: getAuthHeaders(),
+      credentials: "include",
+    });
+
+    if (!res.ok) {
+      console.warn("Failed to load your shifts.");
+      setYourShifts([]);
+      return [];
+    }
+
+    const data = await res.json();
+    const rawShifts = Array.isArray(data.data) ? data.data : [];
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const normalised = rawShifts
+      .filter((s) => {
+        const d = new Date(s.shift_date);
+        if (Number.isNaN(d.getTime())) return false;
+        return d >= today;
+      })
+      .map((s) => {
+        const d = new Date(s.shift_date);
+        const dateStr = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(
+          d.getDate()
+        )}`;
+        const time = formatTimeRange(s.start_time, s.end_time);
+        const locationName = deriveLocation(s);
+
+        return {
+          id: s.shift_id,
+          date: dateStr,
+          time,
+          location: locationName,
+        };
+      });
+
+    setYourShifts(normalised);
+    if (!shareShiftId && normalised.length > 0) {
+      setShareShiftId(normalised[0].id);
+    }
+
+    return normalised;
+  };
+
+  const loadColleagueUpcomingShifts = async () => {
+    const res = await fetch(`${SA_API_BASE}/studentsInMyLocation`, {
+      method: "GET",
+      headers: getAuthHeaders(),
+      credentials: "include",
+    });
+
+    if (!res.ok) {
+      console.warn("Could not load students in my location.");
+      setColleagueShifts([]);
+      return;
+    }
+
+    const data = await res.json();
+    const students = Array.isArray(data.data) ? data.data : [];
+
+    if (students.length === 0) {
+      setColleagueShifts([]);
+      return;
+    }
+
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = today.getMonth() + 1;
+
+    const all = await Promise.all(
+      students.map(async (stu) => {
+        try {
+          const resp = await fetch(
+            `${SHIFT_API_BASE}/student/${stu.stud_Assistance_id}?year=${year}&month=${month}`,
+            {
+              method: "GET",
+              headers: getAuthHeaders(),
+              credentials: "include",
+            }
+          );
+
+          if (!resp.ok) return [];
+
+          const body = await resp.json();
+          const shifts = body.shifts || body.data || [];
+
+          return shifts
+            .filter((s) => {
+              const d = new Date(s.shift_date);
+              if (Number.isNaN(d.getTime())) return false;
+              return d >= today;
+            })
+            .map((s) => {
+              const d = new Date(s.shift_date);
+              const dateStr = `${d.getFullYear()}-${pad(
+                d.getMonth() + 1
+              )}-${pad(d.getDate())}`;
+              const time = formatTimeRange(s.start_time, s.end_time);
+              const locationName = deriveLocation(s);
+
+              return {
+                id: `c-${stu.stud_Assistance_id}-${s.shift_id}`,
+                shiftId: s.shift_id,
+                studentId: stu.stud_Assistance_id,
+                who: stu.name,
+                date: dateStr,
+                time,
+                location: locationName,
+              };
+            });
+        } catch (err) {
+          console.warn("Error loading colleague shifts:", err);
+          return [];
+        }
+      })
+    );
+
+    setColleagueShifts(all.flat());
+  };
+
+  const loadMyExchanges = async () => {
+    const res = await fetch(`${EXCHANGE_API_BASE}/my-exchanges`, {
+      method: "GET",
+      headers: getAuthHeaders(),
+      credentials: "include",
+    });
+
+    if (!res.ok) {
+      console.warn("Failed to load my exchanges.");
+      setSentRequests([]);
+      setSharedShifts([]);
+      return;
+    }
+
+    const data = await res.json();
+    const raw = data.data || [];
+    const meName = getCurrentStudentName();
+
+    const mapped = raw.map((ex) => {
+      const shift = ex.shifts;
+      const returnShift = ex.return_shift;
+      const requesterName = ex.requester?.name || "Unknown";
+      const accepterName = ex.accepter?.name || "Pending";
+
+      const withName =
+        requesterName === meName ? accepterName : requesterName;
+
+      const { display: displayReason } = decodeReason(ex.reason);
+
+      const their = shift
+        ? {
+            date: shift.shift_date
+              ? new Date(shift.shift_date).toISOString().slice(0, 10)
+              : "",
+            time: formatTimeRange(shift.start_time, shift.end_time),
+            location: deriveLocation(shift),
+          }
+        : null;
+
+      const yours = returnShift
+        ? {
+            date: returnShift.shift_date
+              ? new Date(returnShift.shift_date).toISOString().slice(0, 10)
+              : "",
+            time: formatTimeRange(returnShift.start_time, returnShift.end_time),
+            location: deriveLocation(returnShift),
+          }
+        : null;
+
+      const isBroadcast = !ex.specific_assistant_id;
+
+      return {
+        id: ex.exchange_id,
+        status: ex.shift_Exchange_status,
+        with: withName,
+        their,
+        yours,
+        message: displayReason,
+        isBroadcast,
+      };
+    });
+
+    setSentRequests(mapped);
+
+    const shared = mapped
+      .filter((ex) => ex.isBroadcast && ex.status === "PENDING" && ex.their)
+      .map((ex) => ({
+        id: ex.id,
+        date: ex.their.date,
+        time: ex.their.time,
+        location: ex.their.location,
+        who: "You",
+      }));
+
+    setSharedShifts(shared);
+  };
+
+  const loadPendingRequests = async (myShiftsOverride = null) => {
+    const res = await fetch(`${EXCHANGE_API_BASE}/pending`, {
+      method: "GET",
+      headers: getAuthHeaders(),
+      credentials: "include",
+    });
+
+    if (!res.ok) {
+      console.warn("Failed to load pending shift exchanges.");
+      setReceivedRequests([]);
+      setPostedShifts([]);
+      return;
+    }
+
+    const data = await res.json();
+    const raw = data.data || [];
+    const myShifts = myShiftsOverride || yourShifts;
+
+    const mapped = raw.map((ex) => {
+      const shift = ex.shifts;
+      const date = shift?.shift_date
+        ? new Date(shift.shift_date).toISOString().slice(0, 10)
+        : "";
+      const time = formatTimeRange(shift?.start_time, shift?.end_time);
+      const location = deriveLocation(shift);
+
+      const { display: displayReason, returnShiftId } = decodeReason(ex.reason);
+
+      const preSelected =
+        myShifts.find((s) => s.id === returnShiftId) || null;
+
+      const isBroadcast = !ex.specific_assistant_id;
+
+      return {
+        id: ex.exchange_id,
+        status: ex.shift_Exchange_status,
+        fromName: ex.requester?.name || "Unknown",
+        reason: displayReason,
+        theirShift: { date, time, location },
+        selectedReturnShiftId: preSelected ? preSelected.id : "",
+        isBroadcast,
+      };
+    });
+
+    setReceivedRequests(mapped);
+
+    const posted = mapped
+      .filter((ex) => ex.isBroadcast && ex.status === "PENDING")
+      .map((ex) => ({
+        id: ex.id,
+        date: ex.theirShift.date,
+        time: ex.theirShift.time,
+        location: ex.theirShift.location,
+        who: ex.fromName,
+      }));
+
+    setPostedShifts(posted);
+  };
+
+  const refreshAll = async () => {
+    const myShifts = await loadYourUpcomingShifts();
+    await loadColleagueUpcomingShifts();
+    await Promise.all([loadMyExchanges(), loadPendingRequests(myShifts)]);
+  };
+
+  /* ===========================
+     ACTIONS – SEND / APPROVE / REJECT / SHARE
+     =========================== */
+
+  const handleSendRequest = async (e) => {
     e.preventDefault();
+    setStatus("");
+
     if (!selectedYourShift || !selectedColleagueShift) {
       setStatus("❌ Please select both your shift and a colleague shift.");
       return;
     }
 
-    const y = yourShifts.find((s) => s.id === selectedYourShift);
-    const c = colleagueShifts.find((s) => s.id === selectedColleagueShift);
+    const y = yourShifts.find(
+      (s) => String(s.id) === String(selectedYourShift)
+    );
+    const c = colleagueShifts.find(
+      (s) => String(s.id) === String(selectedColleagueShift)
+    );
 
-    setIsSending(true);
-    setTimeout(() => {
-      setIsSending(false);
+    if (!y || !c) {
+      setStatus("❌ Selected shifts could not be found.");
+      return;
+    }
 
-      // Save to SENT list
-      setSentRequests((prev) => [
-        {
-          id: `s-${Date.now()}`,
-          with: c.who,
-          status: "Pending",
-          their: { date: c.date, time: c.time, location: c.location },
-          yours: { date: y.date, time: y.time, location: y.location },
-          message,
-        },
-        ...prev,
-      ]);
+    try {
+      setIsSending(true);
 
-      // === NEW: Notifications ===
+      const encoded = encodeReason(message, c.shiftId);
+
+      const res = await fetch(EXCHANGE_API_BASE, {
+        method: "POST",
+        headers: getAuthHeaders(),
+        credentials: "include",
+        body: JSON.stringify({
+          shiftFK_id: y.id,
+          specific_assistant_id: c.studentId,
+          reason: encoded,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Failed to send exchange request.");
+      }
+
       const whoSent = getCurrentStudentName();
       addAdminNotification(
         `${whoSent} sent a shift exchange request to ${c.who} | Your: ${y.date} ${y.time} (${y.location}) ⇄ Their: ${c.date} ${c.time} (${c.location})`
       );
-      // (Optional) notify the colleague (student inbox)
       addStudentNotification(
         c.who,
         `${whoSent} requested to exchange shifts with you. Their shift: ${y.date} ${y.time} (${y.location}).`
@@ -149,96 +498,193 @@ export default function ShiftExchange() {
       setSelectedYourShift("");
       setSelectedColleagueShift("");
       setMessage("");
-    }, 900);
-  }
 
-  function handleApproveRequest(id) {
-    setReceivedRequests((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: "Accepted" } : r))
-    );
+      await refreshAll();
+    } catch (err) {
+      console.error("Send exchange error:", err);
+      setStatus(`❌ ${err.message || "Could not send shift exchange."}`);
+    } finally {
+      setIsSending(false);
+    }
+  };
 
-    const who = getCurrentStudentName();
-    const r = receivedRequests.find((x) => x.id === id);
-    if (r) {
+  const handleApproveRequest = async (exchangeId) => {
+    const req = receivedRequests.find((r) => r.id === exchangeId);
+    if (!req) return;
+
+    if (!req.selectedReturnShiftId) {
+      setStatus("❌ Please select one of your shifts to swap.");
+      return;
+    }
+
+    try {
+      setIsSending(true);
+      setStatus("");
+
+      const res = await fetch(`${EXCHANGE_API_BASE}/${exchangeId}/respond`, {
+        method: "PUT",
+        headers: getAuthHeaders(),
+        credentials: "include",
+        body: JSON.stringify({
+          status: "ACCEPTED",
+          return_shift_id: req.selectedReturnShiftId,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(
+          data.message || "Failed to approve shift exchange request."
+        );
+      }
+
+      const who = getCurrentStudentName();
       addAdminNotification(
-        `${who} ACCEPTED a shift exchange from ${r.from} | Their: ${r.theirShift.date} ${r.theirShift.time} (${r.theirShift.location}) ⇄ Your: ${r.yourShift.date} ${r.yourShift.time} (${r.yourShift.location})`
+        `${who} ACCEPTED a shift exchange from ${req.fromName} | Their: ${req.theirShift.date} ${req.theirShift.time} (${req.theirShift.location})`
       );
       addStudentNotification(
-        r.from,
+        req.fromName,
         `Your shift exchange request to ${who} was ACCEPTED.`
       );
+
+      setStatus("✅ Shift exchange request approved!");
+      await refreshAll();
+    } catch (err) {
+      console.error("Approve exchange error:", err);
+      setStatus(`❌ ${err.message || "Could not approve shift exchange."}`);
+    } finally {
+      setIsSending(false);
     }
-    setStatus("✅ Shift exchange request approved!");
-  }
+  };
 
-  function handleRejectRequest(id) {
-    setReceivedRequests((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: "Rejected" } : r))
-    );
+  const handleRejectRequest = async (exchangeId) => {
+    const req = receivedRequests.find((r) => r.id === exchangeId);
+    if (!req) return;
 
-    const who = getCurrentStudentName();
-    const r = receivedRequests.find((x) => x.id === id);
-    if (r) {
+    try {
+      setIsSending(true);
+      setStatus("");
+
+      const res = await fetch(`${EXCHANGE_API_BASE}/${exchangeId}/respond`, {
+        method: "PUT",
+        headers: getAuthHeaders(),
+        credentials: "include",
+        body: JSON.stringify({ status: "REJECTED" }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(
+          data.message || "Failed to reject shift exchange request."
+        );
+      }
+
+      const who = getCurrentStudentName();
       addAdminNotification(
-        `${who} REJECTED a shift exchange from ${r.from} | Their: ${r.theirShift.date} ${r.theirShift.time} (${r.theirShift.location}) ⇄ Your: ${r.yourShift.date} ${r.yourShift.time} (${r.yourShift.location})`
+        `${who} REJECTED a shift exchange from ${req.fromName} | Their: ${req.theirShift.date} ${req.theirShift.time} (${req.theirShift.location})`
       );
       addStudentNotification(
-        r.from,
+        req.fromName,
         `Your shift exchange request to ${who} was REJECTED.`
       );
+
+      setStatus("❌ Shift exchange request rejected.");
+      await refreshAll();
+    } catch (err) {
+      console.error("Reject exchange error:", err);
+      setStatus(`❌ ${err.message || "Could not reject shift exchange."}`);
+    } finally {
+      setIsSending(false);
     }
-    setStatus("❌ Shift exchange request rejected.");
-  }
+  };
 
-  function handleShare(e) {
-    e.preventDefault();
-    const y = yourShifts.find((s) => s.id === shareShiftId);
-    if (!y) return;
+  // NOTE: this function no longer expects an event — it's called directly by the share button
+  const handleShare = async () => {
+    setStatus("");
 
-    setSharedShifts((prev) => [
-      { id: `sh-${Date.now()}`, date: y.date, time: y.time, location: y.location, who: "You" },
-      ...prev,
-    ]);
+    const y = yourShifts.find((s) => String(s.id) === String(shareShiftId));
+    if (!y) {
+      setStatus("❌ Please select a shift to share.");
+      return;
+    }
 
-    // === NEW: notify admin (shared to ALL)
-    const who = getCurrentStudentName();
-    addAdminNotification(`${who} shared a shift with everyone: ${y.date} ${y.time} (${y.location})`);
+    try {
+      setIsSending(true);
 
-    setStatus("✅ Shift shared with everyone.");
-  }
+      const res = await fetch(`${EXCHANGE_API_BASE}/broadcast`, {
+        method: "POST",
+        headers: getAuthHeaders(),
+        credentials: "include",
+        body: JSON.stringify({
+          shiftFK_id: y.id,
+          reason: "Shared shift with everyone",
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Failed to share shift with everyone.");
+      }
+
+      const who = getCurrentStudentName();
+
+      addAdminNotification(
+        `${who} shared a shift with everyone: ${y.date} ${y.time} (${y.location})`
+      );
+
+      setStatus("✅ Shift shared with everyone.");
+
+      await refreshAll();
+    } catch (err) {
+      console.error("Share broadcast error:", err);
+      setStatus(`❌ ${err.message || "Could not share shift."}`);
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  /* ===========================
+     RENDER
+     =========================== */
 
   return (
     <div className="shiftx-shell">
-      {/* header (matches schedule spacing) */}
       <div className="shiftx-head">
-        <button className="back" onClick={() => window.history.back()} aria-label="Back">
+        <button
+          className="back"
+          onClick={() => window.history.back()}
+          aria-label="Back"
+          type="button"
+        >
           <ArrowLeft size={18} />
         </button>
         <h2>Shift Exchange</h2>
         <span className="ghost" />
       </div>
 
-      {/* tabs */}
       <div className="shiftx-tabs">
         <button
           className={`tab ${activeTab === "send" ? "active" : ""}`}
           onClick={() => setActiveTab("send")}
+          type="button"
         >
           Send Request
         </button>
         <button
           className={`tab ${activeTab === "received" ? "active" : ""}`}
           onClick={() => setActiveTab("received")}
+          type="button"
         >
           Received Requests
         </button>
       </div>
 
-      {/* SEND side (form + share + lists + sent) */}
       {activeTab === "send" && (
         <>
           <section className="card send-card">
             <h3>Shift Exchange Request</h3>
+
+            {loadingShifts && <div className="loading-note">Loading shifts…</div>}
 
             <form className="form" onSubmit={handleSendRequest}>
               <div className="field">
@@ -289,10 +735,11 @@ export default function ShiftExchange() {
             </form>
           </section>
 
-          {/* Share with Everyone */}
+          {/* Share with Everyone - NOT a form to avoid cross-form submit issues */}
           <section className="card share-card">
             <h3>Share With Everyone</h3>
-            <form className="share-form" onSubmit={handleShare}>
+
+            <div className="share-form">
               <select
                 value={shareShiftId}
                 onChange={(e) => setShareShiftId(e.target.value)}
@@ -303,11 +750,18 @@ export default function ShiftExchange() {
                   </option>
                 ))}
               </select>
-              <button className="share-btn" type="submit">SHARE</button>
-            </form>
+
+              <button
+                className="share-btn"
+                type="button"
+                onClick={handleShare}
+                disabled={isSending}
+              >
+                {isSending ? "Sharing…" : "SHARE"}
+              </button>
+            </div>
           </section>
 
-          {/* Shared & Posted lists */}
           <section className="card simple-list">
             <h3>Shared Shifts</h3>
             {sharedShifts.length === 0 ? (
@@ -317,10 +771,18 @@ export default function ShiftExchange() {
                 {sharedShifts.map((it) => (
                   <li key={it.id} className="item">
                     <div className="lines">
-                      <div><span className="dot">🗓️</span> Date: {it.date}</div>
-                      <div><span className="dot">⏱️</span> Time: {it.time}</div>
-                      <div><span className="dot">📍</span> Location: {it.location}</div>
-                      <div><span className="dot">👤</span> Posted by: {it.who}</div>
+                      <div>
+                        <span className="dot">🗓️</span> Date: {it.date}
+                      </div>
+                      <div>
+                        <span className="dot">⏱️</span> Time: {it.time}
+                      </div>
+                      <div>
+                        <span className="dot">📍</span> Location: {it.location}
+                      </div>
+                      <div>
+                        <span className="dot">👤</span> Posted by: {it.who}
+                      </div>
                     </div>
                   </li>
                 ))}
@@ -337,10 +799,18 @@ export default function ShiftExchange() {
                 {postedShifts.map((it) => (
                   <li key={it.id} className="item">
                     <div className="lines">
-                      <div><span className="dot">🗓️</span> Date: {it.date}</div>
-                      <div><span className="dot">⏱️</span> Time: {it.time}</div>
-                      <div><span className="dot">📍</span> Location: {it.location}</div>
-                      <div><span className="dot">👤</span> Posted by: {it.who}</div>
+                      <div>
+                        <span className="dot">🗓️</span> Date: {it.date}
+                      </div>
+                      <div>
+                        <span className="dot">⏱️</span> Time: {it.time}
+                      </div>
+                      <div>
+                        <span className="dot">📍</span> Location: {it.location}
+                      </div>
+                      <div>
+                        <span className="dot">👤</span> Posted by: {it.who}
+                      </div>
                     </div>
                   </li>
                 ))}
@@ -348,7 +818,6 @@ export default function ShiftExchange() {
             )}
           </section>
 
-          {/* Sent Shifts */}
           <section className="card sent-card">
             <h3>Sent Shifts</h3>
             {sentRequests.length === 0 ? (
@@ -356,21 +825,57 @@ export default function ShiftExchange() {
             ) : (
               <div className="stack">
                 {sentRequests.map((req) => (
-                  <article key={req.id} className={`req ${req.status.toLowerCase()}`}>
+                  <article
+                    key={req.id}
+                    className={`req ${req.status.toLowerCase()}`}
+                  >
                     <div className="row between">
                       <div className="from">
                         <strong>With:</strong> {req.with}
                       </div>
-                      <span className={`badge ${req.status.toLowerCase()}`}>{req.status}</span>
+                      <span className={`badge ${req.status.toLowerCase()}`}>
+                        {req.status}
+                      </span>
                     </div>
 
                     <ul className="bullets">
-                      <li><span>🗓️</span> <strong>Date:</strong> {req.their.date}</li>
-                      <li><span>⏱️</span> <strong>Time:</strong> {req.their.time}</li>
-                      <li><span>📍</span> <strong>Location:</strong> {req.their.location}</li>
-                      <li><span>🔁</span> <strong>Your shift:</strong> {req.yours.date}</li>
-                      <li><span>🕒</span> <strong>Your shift time:</strong> {req.yours.time}</li>
-                      {req.message ? <li><span>💬</span> <strong>Message:</strong> {req.message}</li> : null}
+                      {req.their && (
+                        <>
+                          <li>
+                            <span>🗓️</span>{" "}
+                            <strong>Their date:</strong> {req.their.date}
+                          </li>
+                          <li>
+                            <span>⏱️</span>{" "}
+                            <strong>Their time:</strong> {req.their.time}
+                          </li>
+                          <li>
+                            <span>📍</span>{" "}
+                            <strong>Their location:</strong> {req.their.location}
+                          </li>
+                        </>
+                      )}
+                      {req.yours && (
+                        <>
+                          <li>
+                            <span>🔁</span>{" "}
+                            <strong>Your date:</strong> {req.yours.date}
+                          </li>
+                          <li>
+                            <span>🕒</span>{" "}
+                            <strong>Your time:</strong> {req.yours.time}
+                          </li>
+                          <li>
+                            <span>📍</span>{" "}
+                            <strong>Your location:</strong> {req.yours.location}
+                          </li>
+                        </>
+                      )}
+                      {req.message ? (
+                        <li>
+                          <span>💬</span> <strong>Message:</strong> {req.message}
+                        </li>
+                      ) : null}
                     </ul>
                   </article>
                 ))}
@@ -380,7 +885,6 @@ export default function ShiftExchange() {
         </>
       )}
 
-      {/* RECEIVED tab */}
       {activeTab === "received" && (
         <section className="card recv-card">
           <h3>Received Requests</h3>
@@ -389,52 +893,105 @@ export default function ShiftExchange() {
             <div className="empty">No received shift exchange requests.</div>
           ) : (
             <div className="stack">
-              {receivedRequests.map((r) => (
-                <article key={r.id} className={`req ${r.status.toLowerCase()}`}>
-                  <div className="row between">
-                    <div className="from">
-                      <span className="muted">From:</span> <strong>{r.from}</strong>
-                    </div>
-                    <span className={`badge ${r.status.toLowerCase()}`}>{r.status}</span>
-                  </div>
+              {receivedRequests.map((r) => {
+                const myShift = yourShifts.find(
+                  (s) => String(s.id) === String(r.selectedReturnShiftId)
+                );
 
-                  <div className="grid2">
-                    <div>
-                      <h4>Their Shift</h4>
-                      <div className="line"><Clock size={16} /> {r.theirShift.date}</div>
-                      <div className="line"><Clock size={16} /> {r.theirShift.time}</div>
-                      <div className="line"><MapPin size={16} /> {r.theirShift.location}</div>
+                return (
+                  <article key={r.id} className={`req ${r.status.toLowerCase()}`}>
+                    <div className="row between">
+                      <div className="from">
+                        <span className="muted">From:</span>{" "}
+                        <strong>{r.fromName}</strong>
+                      </div>
+                      <span className={`badge ${r.status.toLowerCase()}`}>
+                        {r.status}
+                      </span>
                     </div>
-                    <div>
-                      <h4>Your Shift</h4>
-                      <div className="line"><Clock size={16} /> {r.yourShift.date}</div>
-                      <div className="line"><Clock size={16} /> {r.yourShift.time}</div>
-                      <div className="line"><MapPin size={16} /> {r.yourShift.location}</div>
-                    </div>
-                  </div>
 
-                  {r.message ? <p className="msg">{r.message}</p> : null}
+                    <div className="grid2">
+                      <div>
+                        <h4>Their Shift</h4>
+                        <div className="line">
+                          <Clock size={16} /> {r.theirShift.date}
+                        </div>
+                        <div className="line">
+                          <Clock size={16} /> {r.theirShift.time}
+                        </div>
+                        <div className="line">
+                          <MapPin size={16} /> {r.theirShift.location}
+                        </div>
+                      </div>
+                      <div>
+                        <h4>Your Shift (to swap)</h4>
+                        <select
+                          value={r.selectedReturnShiftId}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            setReceivedRequests((prev) =>
+                              prev.map((x) =>
+                                x.id === r.id
+                                  ? { ...x, selectedReturnShiftId: value }
+                                  : x
+                              )
+                            );
+                          }}
+                        >
+                          <option value="">Select one of your shifts</option>
+                          {yourShifts.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.date} • {s.time} • {s.location}
+                            </option>
+                          ))}
+                        </select>
 
-                  {r.status === "Pending" && (
-                    <div className="row gap">
-                      <button className="btn approve" type="button" onClick={() => handleApproveRequest(r.id)}>
-                        APPROVE
-                      </button>
-                      <button className="btn reject" type="button" onClick={() => handleRejectRequest(r.id)}>
-                        REJECT
-                      </button>
+                        <div className="line">
+                          <Clock size={16} /> {myShift ? myShift.date : "—"}
+                        </div>
+                        <div className="line">
+                          <Clock size={16} /> {myShift ? myShift.time : "—"}
+                        </div>
+                        <div className="line">
+                          <MapPin size={16} /> {myShift ? myShift.location : "—"}
+                        </div>
+                      </div>
                     </div>
-                  )}
-                </article>
-              ))}
+
+                    {r.reason ? <p className="msg">{r.reason}</p> : null}
+
+                    {r.status === "PENDING" && (
+                      <div className="row gap">
+                        <button
+                          className="btn approve"
+                          type="button"
+                          disabled={isSending}
+                          onClick={() => handleApproveRequest(r.id)}
+                        >
+                          APPROVE
+                        </button>
+                        <button
+                          className="btn reject"
+                          type="button"
+                          disabled={isSending}
+                          onClick={() => handleRejectRequest(r.id)}
+                        >
+                          REJECT
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
       )}
 
-      {/* status toast */}
       {status && (
-        <div className={`toast ${status.startsWith("✅") ? "ok" : "err"}`}>{status}</div>
+        <div className={`toast ${status.startsWith("✅") ? "ok" : "err"}`}>
+          {status}
+        </div>
       )}
     </div>
   );

@@ -1,222 +1,158 @@
-// import React, { useEffect, useState, useContext } from "react";
-// import "../styles/StudentDashboard.scss";
-// import {
-//   Calendar,
-//   FileText,
-//   ArrowLeftRight,
-//   Clock,
-//   Sun,
-//   Bell,
-//   Upload
-// } from "lucide-react";
-// import { useNavigate } from "react-router-dom";
-// import { ReportContext } from "../context/ReportContext";
-
-// function StudentDashboard() {
-//   const navigate = useNavigate();
-//   const { reports } = useContext(ReportContext);
-//   const [notifications, setNotifications] = useState([]);
-
-//   // Load notifications from localStorage dynamically
-//   useEffect(() => {
-//     const stored = JSON.parse(localStorage.getItem("studentNotifications")) || [];
-//     const shiftRequests = JSON.parse(localStorage.getItem("shiftExchangeRequests")) || [];
-
-//     const shiftNotifications = shiftRequests.map((req) => ({
-//       id: req.id,
-//       title: "Shift Exchange Request",
-//       message: `Your peer requested to swap ${req.myShift} with ${req.requestedShift}. Reason: ${req.reason}`,
-//       timestamp: new Date(req.id).toLocaleString(),
-//       read: false,
-//     }));
-
-//     const merged = [...shiftNotifications, ...stored].sort((a, b) => b.id - a.id);
-//     setNotifications(merged);
-//   }, []);
-
-//   // Mock upcoming shift, hours, leave (can remain same)
-//   const upcomingShift = {
-//     date: "Wednesday, Oct 26",
-//     time: "10:00 AM - 02:00 PM",
-//     location: "I-Center, Library Building",
-//     status: "Confirmed"
-//   };
-
-//   const hoursSummary = { thisWeek: "20.5 hours", thisMonth: "82.0 hours" };
-//   const remainingLeave = { days: "3 days", total: "5 days" };
-
-//   return (
-//     <div className="dashboard-container">
-//       <div className="main-content">
-
-//         {/* Welcome Section with Notification Bell */}
-//         <div className="welcome-section-with-bell">
-//           <h2>Welcome Back, Student!</h2>
-//           <button
-//             className="notification-bell-btn"
-//             onClick={() => navigate("/student-notifications")}
-//           >
-//             <Bell size={24} />
-//             {notifications.length > 0 && (
-//               <span className="notif-badge">{notifications.length}</span>
-//             )}
-//           </button>
-//         </div>
-//         <p>Here's a quick overview of your upcoming shifts and activities. Stay organized!</p>
-
-//         {/* Upcoming Shift */}
-//         <div className="section-card">
-//           <div className="section-header">
-//             <div className="section-icon"><Clock size={20} /></div>
-//             <h3>Upcoming Shift</h3>
-//           </div>
-//           <div className="shift-details">
-//             <p className="shift-date">{upcomingShift.date}</p>
-//             <p className="shift-time">{upcomingShift.time}</p>
-//             <div className="shift-status">{upcomingShift.status}</div>
-//             <p className="shift-location">{upcomingShift.location}</p>
-//             <button className="view-schedule-btn" onClick={() => navigate("/schedule")}>
-//               View Schedule
-//             </button>
-//           </div>
-//         </div>
-
-//         {/* Quick Actions */}
-//         <div className="quick-actions-row">
-//           <button className="action-button primary" onClick={() => navigate("/leave")}>
-//             <FileText size={20} /><span>Request Leave</span>
-//           </button>
-//           <button className="action-button secondary" onClick={() => navigate("/upload-proof-page")}>
-//             <Upload size={20} /><span>Leave Request Submission</span>
-//           </button>
-//         </div>
-
-//         {/* Hours Summary */}
-//         <div className="section-card">
-//           <div className="section-header">
-//             <div className="section-icon"><Clock size={20} /></div>
-//             <h3>Hours Summary</h3>
-//           </div>
-//           <div className="hours-summary">
-//             <div className="hours-item">
-//               <p className="hours-label">This Week</p>
-//               <p className="hours-value">{hoursSummary.thisWeek}</p>
-//             </div>
-//             <div className="hours-item">
-//               <p className="hours-label">This Month</p>
-//               <p className="hours-value">{hoursSummary.thisMonth}</p>
-//             </div>
-//           </div>
-//         </div>
-
-//         {/* Remaining Leave */}
-//         <div className="section-card">
-//           <div className="section-header">
-//             <div className="section-icon"><Sun size={20} /></div>
-//             <h3>Remaining Leave</h3>
-//           </div>
-//           <div className="leave-summary">
-//             <p className="leave-days">{remainingLeave.days}</p>
-//             <p className="leave-total">of {remainingLeave.total}</p>
-//           </div>
-//         </div>
-
-//         {/* Notifications */}
-//         <div className="section-card">
-//           <h3>Notifications</h3>
-//           {notifications.length === 0 ? (
-//             <p>No notifications.</p>
-//           ) : (
-//             <div className="notifications-list">
-//               {notifications.map((notification) => (
-//                 <div key={notification.id} className="notification-item">
-//                   <div className="notification-icon"><Bell size={20} /></div>
-//                   <div className="notification-content">
-//                     <h4>{notification.title}</h4>
-//                     <p>{notification.message}</p>
-//                     <span className="notification-time">{notification.timestamp}</span>
-//                   </div>
-//                 </div>
-//               ))}
-//             </div>
-//           )}
-//           <button
-//             className="view-all-btn"
-//             onClick={() => navigate("/student-notifications")}
-//           >
-//             View All Notifications
-//           </button>
-//         </div>
-
-//         {/* Disruption Reports */}
-//         {reports.length > 0 && (
-//           <div className="section-card">
-//             <h3>Disruption Reports</h3>
-//             <div className="reports-list">
-//               {reports.map((report, index) => (
-//                 <div key={index} className="report-item">
-//                   <p><strong>Date:</strong> {report.date}</p>
-//                   <p><strong>Location:</strong> {report.location}</p>
-//                   <p><strong>Type:</strong> {report.type}</p>
-//                   <p><strong>Description:</strong> {report.description}</p>
-//                 </div>
-//               ))}
-//             </div>
-//           </div>
-//         )}
-//       </div>
-//     </div>
-//   );
-// }
-
-// export default StudentDashboard;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+// src/pages/StudentDashboard.jsx
 import React, { useEffect, useState, useContext } from "react";
 import "../styles/StudentDashboard.scss";
-import {
-  Calendar,
-  FileText,
-  ArrowLeftRight,
-  Clock,
-  Sun,
-  Bell,
-  Upload,
-} from "lucide-react";
+import { FileText, Clock, Bell, Upload } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ReportContext } from "../context/ReportContext";
+
+/* ==========================
+   API + HELPERS
+   ========================== */
+
+const API_BASE_URL = "http://localhost:3100/api/v1";
+const SHIFT_API_BASE = `${API_BASE_URL}/shifts`;
+
+const TOTAL_LEAVE_ALLOWANCE = 5; // days per year (still kept in case it's used elsewhere)
+
+const getStoredToken = () =>
+  localStorage.getItem("token") ||
+  localStorage.getItem("accessToken") ||
+  localStorage.getItem("jwt") ||
+  localStorage.getItem("authToken");
+
+const getAuthHeaders = () => {
+  const token = getStoredToken();
+  return {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+};
+
+const pad = (n) => (n < 10 ? `0${n}` : `${n}`);
+
+const formatTimeRange = (startUTC, endUTC) => {
+  if (!startUTC || !endUTC) return "";
+  const start = new Date(startUTC);
+  const end = new Date(endUTC);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "";
+
+  const fmt = (d) => {
+    const h = d.getHours();
+    const m = pad(d.getMinutes());
+    const suffix = h >= 12 ? "PM" : "AM";
+    const h12 = ((h + 11) % 12) + 1;
+    return `${h12}:${m} ${suffix}`;
+  };
+
+  return `${fmt(start)} – ${fmt(end)}`;
+};
+
+const toDateOnly = (value) => {
+  if (!value) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
+
+const diffHours = (startUTC, endUTC) => {
+  if (!startUTC || !endUTC) return 0;
+  const s = new Date(startUTC);
+  const e = new Date(endUTC);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return 0;
+  const ms = e.getTime() - s.getTime();
+  if (ms <= 0) return 0;
+  return ms / (1000 * 60 * 60);
+};
+
+const yearMonthSpan = (start, end) => {
+  if (!start || !end) return [];
+  const list = [];
+  const cur = new Date(start.getTime());
+  cur.setDate(1);
+
+  const last = new Date(end.getTime());
+  last.setDate(1);
+
+  while (cur <= last) {
+    list.push({ year: cur.getFullYear(), month: cur.getMonth() + 1 });
+    cur.setMonth(cur.getMonth() + 1);
+  }
+  return list;
+};
+
+const formatInitialSurnameFromName = (name = "") => {
+  if (!name || !name.trim()) return "Student";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0];
+  const first = parts[0];
+  const surname = parts[parts.length - 1];
+  const initial = first.charAt(0).toUpperCase();
+  const niceSurname =
+    surname.charAt(0).toUpperCase() + surname.slice(1).toLowerCase();
+  return `${initial}. ${niceSurname}`;
+};
+
+const assistantIdFromUser = (u = {}) =>
+  u.stud_Assistance_id ||
+  u.studentAssistantId ||
+  u.assistant_id ||
+  u.studentAssistant?.stud_Assistance_id ||
+  u.id;
+
+/* ==========================
+   COMPONENT
+   ========================== */
 
 function StudentDashboard() {
   const navigate = useNavigate();
   const { reports } = useContext(ReportContext);
-  const [notifications, setNotifications] = useState([]);
 
-  // 🔎 read campus saved at login
-  const campusFromStorage =
-    localStorage.getItem("campus") ||
-    JSON.parse(localStorage.getItem("user") || "{}")?.campus ||
-    "";
-  const isEMalahleni = campusFromStorage.toLowerCase() === "emalahleni";
+  const [notifications, setNotifications] = useState([]);
+  const [displayName, setDisplayName] = useState("Student");
+  const [assistantId, setAssistantId] = useState(null);
+  const [campus, setCampus] = useState("");
+  const [upcomingShift, setUpcomingShift] = useState(null);
+  const [hoursSummary, setHoursSummary] = useState({
+    thisWeek: "0 h",
+    thisMonth: "0 h",
+  });
+  const [loadingOverview, setLoadingOverview] = useState(false);
+
+  useEffect(() => {
+    try {
+      const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
+      const rawName =
+        storedUser.name ||
+        storedUser.fullName ||
+        storedUser.full_name ||
+        storedUser.studentAssistant?.name ||
+        null;
+      const finalName = formatInitialSurnameFromName(rawName);
+      setDisplayName(finalName);
+      const id = assistantIdFromUser(storedUser);
+      setAssistantId(id || null);
+      const rawCampus =
+        storedUser.campus ||
+        storedUser.campusName ||
+        localStorage.getItem("campus") ||
+        "";
+      setCampus(rawCampus || "");
+    } catch (e) {
+      setDisplayName("Student");
+      setAssistantId(null);
+      setCampus("");
+    }
+  }, []);
+
+  const isEMalahleni =
+    (campus || "").toString().trim().toLowerCase() === "emalahleni";
 
   useEffect(() => {
     const stored =
       JSON.parse(localStorage.getItem("studentNotifications")) || [];
     const shiftRequests =
       JSON.parse(localStorage.getItem("shiftExchangeRequests")) || [];
-
     const shiftNotifications = shiftRequests.map((req) => ({
       id: req.id,
       title: "Shift Exchange Request",
@@ -224,28 +160,117 @@ function StudentDashboard() {
       timestamp: new Date(req.id).toLocaleString(),
       read: false,
     }));
-
-    const merged = [...shiftNotifications, ...stored].sort((a, b) => b.id - a.id);
+    const merged = [...shiftNotifications, ...stored].sort(
+      (a, b) => b.id - a.id
+    );
     setNotifications(merged);
   }, []);
 
-  // Mock data
-  const upcomingShift = {
-    date: "Wednesday, Oct 26",
-    time: "10:00 AM - 02:00 PM",
-    location: "I-Center, Library Building",
-    status: "Confirmed",
-  };
+  useEffect(() => {
+    if (!assistantId) return;
 
-  const hoursSummary = { thisWeek: "20.5 hours", thisMonth: "82.0 hours" };
-  const remainingLeave = { days: "3 days", total: "5 days" };
+    const loadOverview = async () => {
+      setLoadingOverview(true);
+      const headers = getAuthHeaders();
+      try {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const day = today.getDay();
+        const diffToMonday = (day === 0 ? -6 : 1) - day;
+        const weekStart = new Date(today);
+        weekStart.setDate(today.getDate() + diffToMonday);
+        const weekEnd = new Date(weekStart);
+        weekEnd.setDate(weekStart.getDate() + 6);
+        const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+        const monthEnd = new Date(
+          today.getFullYear(),
+          today.getMonth() + 1,
+          0,
+          23,
+          59,
+          59,
+          999
+        );
+
+        const overallStart =
+          weekStart < monthStart ? weekStart : new Date(monthStart);
+        const overallEnd = weekEnd > monthEnd ? weekEnd : new Date(monthEnd);
+
+        const ymSpan = yearMonthSpan(overallStart, overallEnd);
+        const allShifts = [];
+        const seenShiftIds = new Set();
+
+        for (const { year, month } of ymSpan) {
+          const res = await fetch(
+            `${SHIFT_API_BASE}/student/${assistantId}?year=${year}&month=${month}`,
+            { method: "GET", headers, credentials: "include" }
+          );
+          if (!res.ok) continue;
+          const body = await res.json();
+          const shifts = body.shifts || body.data || [];
+          shifts.forEach((s) => {
+            const key = s.shift_id || s.id;
+            if (key && seenShiftIds.has(key)) return;
+            seenShiftIds.add(key);
+            allShifts.push(s);
+          });
+        }
+
+        let hoursWeek = 0;
+        let hoursMonth = 0;
+        const upcoming = allShifts
+          .filter((s) => {
+            const d = toDateOnly(s.shift_date);
+            return d && d >= today;
+          })
+          .sort(
+            (a, b) =>
+              new Date(a.shift_date).getTime() - new Date(b.shift_date).getTime()
+          )[0] || null;
+
+        allShifts.forEach((s) => {
+          const d = toDateOnly(s.shift_date);
+          if (!d) return;
+          const hrs = diffHours(s.start_time, s.end_time);
+          if (d >= weekStart && d <= weekEnd) hoursWeek += hrs;
+          if (d >= monthStart && d <= monthEnd) hoursMonth += hrs;
+        });
+
+        if (upcoming) {
+          const d = new Date(upcoming.shift_date);
+          const friendlyDate = d.toLocaleDateString(undefined, {
+            weekday: "long",
+            month: "short",
+            day: "numeric",
+          });
+          setUpcomingShift({
+            date: friendlyDate,
+            time: formatTimeRange(upcoming.start_time, upcoming.end_time),
+            location:
+              upcoming.schedule?.location?.name ||
+              upcoming.location_name ||
+              "Library",
+            status: "Confirmed",
+          });
+        } else setUpcomingShift(null);
+
+        setHoursSummary({
+          thisWeek: `${hoursWeek.toFixed(1)} h`,
+          thisMonth: `${hoursMonth.toFixed(1)} h`,
+        });
+      } finally {
+        setLoadingOverview(false);
+      }
+    };
+
+    loadOverview();
+  }, [assistantId, isEMalahleni]);
 
   return (
     <div className="dashboard-container">
       <div className="main-content">
-        {/* Welcome + Bell */}
         <div className="welcome-section-with-bell">
-          <h2>Welcome Back, Student!</h2>
+          <h2>Welcome Back, {displayName}</h2>
           <button
             className="notification-bell-btn"
             onClick={() => navigate("/student-notifications")}
@@ -256,9 +281,12 @@ function StudentDashboard() {
             )}
           </button>
         </div>
-        <p>Here's a quick overview of your upcoming shifts and activities. Stay organized!</p>
 
-        {/* Upcoming Shift */}
+        <p>
+          Here's a quick overview of your upcoming shifts and activities. Stay
+          organized!
+        </p>
+
         <div className="section-card">
           <div className="section-header">
             <div className="section-icon">
@@ -266,40 +294,59 @@ function StudentDashboard() {
             </div>
             <h3>Upcoming Shift</h3>
           </div>
-          <div className="shift-details">
-            <p className="shift-date">{upcomingShift.date}</p>
-            <p className="shift-time">{upcomingShift.time}</p>
-            <div className="shift-status">{upcomingShift.status}</div>
-            <p className="shift-location">{upcomingShift.location}</p>
-            <button className="view-schedule-btn" onClick={() => navigate("/schedule")}>
-              View Schedule
-            </button>
-          </div>
+
+          {loadingOverview && !upcomingShift ? (
+            <div className="shift-details">
+              <p>Loading your schedule…</p>
+            </div>
+          ) : upcomingShift ? (
+            <div className="shift-details">
+              <p className="shift-date">{upcomingShift.date}</p>
+              <p className="shift-time">{upcomingShift.time}</p>
+              <div className="shift-status">{upcomingShift.status}</div>
+              <p className="shift-location">{upcomingShift.location}</p>
+              <button
+                className="view-schedule-btn"
+                onClick={() => navigate("/schedule")}
+              >
+                View Schedule
+              </button>
+            </div>
+          ) : (
+            <div className="shift-details">
+              <p>No upcoming shifts found in your schedule.</p>
+              <button
+                className="view-schedule-btn"
+                onClick={() => navigate("/schedule")}
+              >
+                View Schedule
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Quick Actions */}
         <div className="quick-actions-row">
-          {/* ⛔ Hide for Polokwane */}
           {isEMalahleni && (
-            <button className="action-button primary" onClick={() => navigate("/leave")}>
-              <FileText size={20} />
-              <span>Request Leave</span>
-            </button>
-          )}
+            <>
+              <button
+                className="action-button primary"
+                onClick={() => navigate("/leave")}
+              >
+                <FileText size={20} />
+                <span>Request Leave</span>
+              </button>
 
-          {/* Also hide “Leave Request Submission” for Polokwane (since it’s tied to Leave) */}
-          {isEMalahleni && (
-            <button
-              className="action-button secondary"
-              onClick={() => navigate("/upload-proof-page")}
-            >
-              <Upload size={20} />
-              <span>Leave Request Submission</span>
-            </button>
+              <button
+                className="action-button secondary"
+                onClick={() => navigate("/upload-proof-page")}
+              >
+                <Upload size={20} />
+                <span>Leave Request Submission</span>
+              </button>
+            </>
           )}
         </div>
 
-        {/* Hours Summary */}
         <div className="section-card">
           <div className="section-header">
             <div className="section-icon">
@@ -318,74 +365,6 @@ function StudentDashboard() {
             </div>
           </div>
         </div>
-
-        {/* Remaining Leave (kept visible; tell me if you also want this hidden for Polokwane) */}
-        <div className="section-card">
-          <div className="section-header">
-            <div className="section-icon">
-              <Sun size={20} />
-            </div>
-            <h3>Remaining Leave</h3>
-          </div>
-          <div className="leave-summary">
-            <p className="leave-days">{remainingLeave.days}</p>
-            <p className="leave-total">of {remainingLeave.total}</p>
-          </div>
-        </div>
-
-        {/* Notifications */}
-        <div className="section-card">
-          <h3>Notifications</h3>
-          {notifications.length === 0 ? (
-            <p>No notifications.</p>
-          ) : (
-            <div className="notifications-list">
-              {notifications.map((notification) => (
-                <div key={notification.id} className="notification-item">
-                  <div className="notification-icon">
-                    <Bell size={20} />
-                  </div>
-                  <div className="notification-content">
-                    <h4>{notification.title}</h4>
-                    <p>{notification.message}</p>
-                    <span className="notification-time">{notification.timestamp}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-          <button
-            className="view-all-btn"
-            onClick={() => navigate("/student-notifications")}
-          >
-            View All Notifications
-          </button>
-        </div>
-
-        {/* Disruption Reports */}
-        {reports.length > 0 && (
-          <div className="section-card">
-            <h3>Disruption Reports</h3>
-            <div className="reports-list">
-              {reports.map((report, index) => (
-                <div key={index} className="report-item">
-                  <p>
-                    <strong>Date:</strong> {report.date}
-                  </p>
-                  <p>
-                    <strong>Location:</strong> {report.location}
-                  </p>
-                  <p>
-                    <strong>Type:</strong> {report.type}
-                  </p>
-                  <p>
-                    <strong>Description:</strong> {report.description}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

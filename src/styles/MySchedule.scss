@@ -1,8 +1,11 @@
 /* src/styles/MySchedule.scss */
 
+/* =============================
+   THEME VARIABLES
+============================= */
 :root {
-  --brand: #3a86ff;         /* Changed brand to a nice blue */
-  --brand-dark: #265ecc;    /* Darker blue for hover */
+  --brand: #3a86ff;         /* Brand blue */
+  --brand-dark: #265ecc;    /* Darker blue */
   --text: #222;
   --bg: #fff;
   --muted: #bbb;
@@ -10,6 +13,9 @@
   --selected-bg: #c5d2ff;
 }
 
+/* =============================
+   BASE STYLES
+============================= */
 body {
   font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
   background: var(--bg);
@@ -18,6 +24,9 @@ body {
   padding: 0;
 }
 
+/* =============================
+   MAIN CONTAINER
+============================= */
 .ms-container {
   max-width: 900px;
   margin: 2rem auto;
@@ -36,6 +45,9 @@ body {
   flex-direction: column;
 }
 
+/* =============================
+   PAGE HEADER
+============================= */
 .page-head {
   display: flex;
   align-items: center;
@@ -53,7 +65,7 @@ body {
     flex-grow: 1;
     font-weight: 600;
     margin: 0;
-    text-align: center; /* Keep header centered */
+    text-align: center;
   }
 
   .ghost {
@@ -61,6 +73,9 @@ body {
   }
 }
 
+/* =============================
+   CALENDAR CARD
+============================= */
 .calendar-card {
   background: white;
   border-radius: 8px;
@@ -164,68 +179,99 @@ body {
   }
 }
 
+/* =============================
+   SHIFT LIST CARD (IMPROVED)
+============================= */
 .list-card {
   background: white;
-  border-radius: 8px;
-  padding: 1rem;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.1);
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
   margin-bottom: 2rem;
+  transition: all 0.3s ease-in-out;
 
   h3 {
     margin-top: 0;
     font-weight: 600;
-    margin-bottom: 1rem;
+    margin-bottom: 1.5rem;
+    color: #1a1a1a;
   }
 
   .empty {
     font-style: italic;
     color: var(--muted);
+    text-align: center;
+    padding: 1rem 0;
   }
 
   .shift-list {
     list-style: none;
     padding: 0;
     margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem; /* adds space between list items */
 
     li {
-      padding: 0.5rem 0;
-      border-bottom: 1px solid #eee;
       display: flex;
       flex-direction: column;
+      background: #fdfdfd;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+
+      &:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+      }
 
       &.is-selected {
         background: var(--selected-bg);
+        border-color: var(--brand);
       }
 
       .date {
         font-weight: 600;
-        margin-bottom: 0.3rem;
+        color: var(--brand-dark);
+        font-size: 1.05rem;
+        margin-bottom: 0.4rem;
       }
 
       .meta {
         display: flex;
-        gap: 1rem;
-        font-size: 0.9rem;
-        color: var(--muted);
+        flex-wrap: wrap;
+        gap: 1.5rem;
+        font-size: 0.95rem;
+        color: #555;
 
         .time,
         .where {
           display: flex;
           align-items: center;
-          gap: 0.3rem;
+          gap: 0.4rem;
+
+          svg {
+            color: var(--brand);
+            width: 16px;
+            height: 16px;
+          }
         }
       }
     }
   }
 }
 
-/* WEEKLY SCHEDULE BUTTON STYLING AND POSITIONING */
+/* =============================
+   WEEKLY SCHEDULE BUTTON
+============================= */
 .weekly-schedule-container {
   margin-top: 2rem;
-  text-align: left; /* Move button to left */
-  
+  text-align: left;
+
   button {
-    background: var(--brand);  /* Blue */
+    background: var(--brand);
     color: white;
     font-weight: 600;
     font-size: 1.1rem;
@@ -237,7 +283,7 @@ body {
     transition: background 0.3s ease;
 
     &:hover {
-      background: var(--brand-dark); /* Darker blue */
+      background: var(--brand-dark);
     }
   }
 }

@@ -1,132 +1,203 @@
+// UploadTimetable.jsx
 import React, { useState } from "react";
-import { Upload } from "lucide-react";
-import "../styles/UploadTimetable.scss";
+import "../styles/SchedulePage.scss";
 
-function UploadTimetable() {
-  const [file, setFile] = useState(null);
-  const [status, setStatus] = useState("");
-  const [isDragging, setIsDragging] = useState(false);
+// NOTE: Backend saveTimetable only allows Monday–Saturday
+const days = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
 
-  const handleFileChange = (e) => {
-    const selectedFile = e.target.files[0];
-    if (selectedFile) {
-      setFile(selectedFile);
-      setStatus("");
-    }
+const TimetablePage = () => {
+  const [rows, setRows] = useState([
+    { id: 1, day: "Monday", start: "", end: "", module: "INF3705" },
+    { id: 2, day: "Tuesday", start: "", end: "", module: "INF3705" },
+  ]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleChange = (id, field, value) => {
+    setRows((prev) =>
+      prev.map((row) => (row.id === id ? { ...row, [field]: value } : row))
+    );
   };
 
-  const handleUpload = () => {
-    if (!file) {
-      return setStatus("❌ Please select a file first.");
-    }
-
-    const allowedExtensions = ["pdf", "jpg", "png", "jpeg", "xlsx", "xls", "csv"];
-    const ext = file.name.split(".").pop().toLowerCase();
-
-    if (!allowedExtensions.includes(ext)) {
-      return setStatus(
-        "❌ Invalid file type. Allowed: PDF, JPG, PNG, XLSX, CSV"
-      );
-    }
-
-    if (file.size > 10 * 1024 * 1024) {
-      return setStatus("❌ File too large. Maximum size: 10MB");
-    }
-
-    // Simulate upload success
-    setTimeout(() => {
-      setStatus("✅ Timetable uploaded successfully!");
-
-      // Save admin notification in localStorage
-      const adminNotifications =
-        JSON.parse(localStorage.getItem("adminNotifications")) || [];
-      const newAdminNotification = {
+  const handleAddRow = () => {
+    setRows((prev) => [
+      ...prev,
+      {
         id: Date.now(),
-        message: `Student uploaded a new timetable: ${file.name}`,
-        timestamp: new Date().toLocaleString(),
-        read: false,
-      };
-      localStorage.setItem(
-        "adminNotifications",
-        JSON.stringify([newAdminNotification, ...adminNotifications])
+        day: "Monday",
+        start: "",
+        end: "",
+        module: "",
+      },
+    ]);
+  };
+
+  const handleRemoveRow = (id) => {
+    setRows((prev) => prev.filter((row) => row.id !== id));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    try {
+      setIsSubmitting(true);
+
+      // 1️⃣ Basic validation – remove completely empty rows
+      const cleanedRows = rows.filter(
+        (r) => r.start && r.end && r.module && r.day
       );
 
-      setFile(null);
-    }, 600);
-  };
+      if (!cleanedRows.length) {
+        alert("Please fill in at least one timetable row before submitting.");
+        return;
+      }
 
-  const handleDragOver = (e) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
+      // 2️⃣ Map to the structure expected by saveTimetable
+      const timetable = cleanedRows.map(({ id, day, start, end, module }) => ({
+        day,                 // Monday, Tuesday, ...
+        start_time: start,   // "08:00"
+        end_time: end,       // "10:00"
+        module,              // e.g. "INF3705"
+      }));
 
-  const handleDragLeave = () => {
-    setIsDragging(false);
-  };
+      // 3️⃣ Get JWT token of logged-in student assistant
+      const token = localStorage.getItem("token"); // adjust key if different
 
-  const handleDrop = (e) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const droppedFile = e.dataTransfer.files[0];
-    if (droppedFile) {
-      setFile(droppedFile);
-      setStatus("");
+      // 4️⃣ Send JSON to /schedule/submit-timetable
+      const res = await fetch(
+        "http://localhost:3100/api/v1/schedule/submit-timetable",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`, // authenticate("assistant")
+          },
+          body: JSON.stringify({ timetable }),
+        }
+      );
+
+      const data = await res.json();
+
+      if (!res.ok || data.success === false) {
+        throw new Error(data.message || data.error || "Failed to save timetable");
+      }
+
+      alert(data.message || "Timetable saved successfully ✅");
+      console.log("Saved timetable entries:", data);
+    } catch (err) {
+      console.error("❌ Error saving timetable:", err);
+      alert(err.message || "Error saving timetable");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="upload-page">
-      <h1>Upload Timetable</h1>
-      <p>Upload your class timetable for better schedule management</p>
+    <div className="timetable-page">
+      <form className="timetable-card" onSubmit={handleSubmit}>
+        <header className="timetable-card__header">
+          <div className="timetable-card__icon" aria-hidden="true">
+            <span className="timetable-card__icon-dot" />
+          </div>
+          <h1>Submit Your Timetable</h1>
+        </header>
 
-      <div
-        className={`upload-card ${isDragging ? "dragging" : ""}`}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        <div className="upload-icon">
-          <Upload size={32} />
+        <div className="timetable-card__table">
+          <div className="timetable-card__row timetable-card__row--head">
+            <div className="col col--day">Day</div>
+            <div className="col">Start Time</div>
+            <div className="col">End Time</div>
+            <div className="col col--module">Module</div>
+            <div className="col col--action">Action</div>
+          </div>
+
+          {rows.map((row) => (
+            <div className="timetable-card__row" key={row.id}>
+              <div className="col col--day">
+                <select
+                  value={row.day}
+                  onChange={(e) => handleChange(row.id, "day", e.target.value)}
+                >
+                  {days.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="col">
+                <input
+                  type="time"
+                  value={row.start}
+                  onChange={(e) =>
+                    handleChange(row.id, "start", e.target.value)
+                  }
+                  required
+                />
+              </div>
+
+              <div className="col">
+                <input
+                  type="time"
+                  value={row.end}
+                  onChange={(e) =>
+                    handleChange(row.id, "end", e.target.value)
+                  }
+                  required
+                />
+              </div>
+
+              <div className="col col--module">
+                <input
+                  type="text"
+                  placeholder="INF3705"
+                  value={row.module}
+                  onChange={(e) =>
+                    handleChange(row.id, "module", e.target.value)
+                  }
+                  required
+                />
+              </div>
+
+              <div className="col col--action">
+                <button
+                  type="button"
+                  className="btn btn--remove"
+                  onClick={() => handleRemoveRow(row.id)}
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
-        <h3>Drop your timetable here</h3>
-        <p className="supported-formats">
-          Supported formats: PDF, Excel, CSV, Image
-        </p>
 
-        <label className="choose-file-btn">
-          Choose File
-          <input
-            type="file"
-            onChange={handleFileChange}
-            accept=".pdf,.jpg,.png,.jpeg,.xlsx,.xls,.csv"
-          />
-        </label>
-
-        <button className="upload-btn" onClick={handleUpload}>
-          Upload
-        </button>
-
-        {file && <p className="selected-file">Selected file: {file.name}</p>}
-      </div>
-
-      <div className="guidelines-card">
-        <h3>Upload Guidelines:</h3>
-        <ul>
-          <li>Ensure your timetable is clear and readable</li>
-          <li>Include all class times, locations, and course codes</li>
-          <li>Maximum file size: 10MB</li>
-          <li>The system will automatically notify the admin of your upload</li>
-          <li>You can update your timetable anytime</li>
-        </ul>
-      </div>
-
-      {status && (
-        <p className={`status ${status.startsWith("✅") ? "success" : "error"}`}>
-          {status}
-        </p>
-      )}
+        <footer className="timetable-card__footer">
+          <button
+            type="button"
+            className="btn btn--add"
+            onClick={handleAddRow}
+          >
+            + Add Row
+          </button>
+          <button
+            type="submit"
+            className="btn btn--submit"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? "Submitting..." : "Submit Timetable"}
+          </button>
+        </footer>
+      </form>
     </div>
   );
-}
+};
 
-export default UploadTimetable;
+export default TimetablePage;

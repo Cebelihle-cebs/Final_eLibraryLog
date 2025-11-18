@@ -1,249 +1,269 @@
-import React, { useState, useEffect } from "react";
+// ViewSchedule.jsx
+import React, { useMemo, useState } from "react";
 import "../styles/ViewSchedule.scss";
+import { CalendarDays } from "lucide-react";
+
+const API_BASE_URL = "http://localhost:3100/api/v1";
 
 const ViewSchedule = () => {
-  // Days and Times used for both static and editable tables
-  const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-  const times = ["08:00-10:00", "10:00-12:00", "12:00-14:00", "14:00-16:00"];
+  const [studentId, setStudentId] = useState("");
+  const [schedule, setSchedule] = useState([]);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
-  // --- Editable Timetable State (5x4 grid) ---
-  const [timetable, setTimetable] = useState(
-    Array(days.length)
-      .fill()
-      .map(() => Array(times.length).fill(""))
-  );
+  const token = localStorage.getItem("token");
 
-  const [selectedFile, setSelectedFile] = useState(null);
-
-  // --- Load saved timetable from localStorage (if exists) ---
-  useEffect(() => {
-    const saved = JSON.parse(localStorage.getItem("editableTimetable"));
-    if (saved) setTimetable(saved);
-  }, []);
-
-  // --- Persist timetable changes to localStorage ---
-  useEffect(() => {
-    localStorage.setItem("editableTimetable", JSON.stringify(timetable));
-  }, [timetable]);
-
-  // --- Hardcoded Student Assistants' Schedules ---
-  const studentAssistants = [
-    {
-      name: "Alice Johnson",
-      schedule: [
-        ["Lab Support", "Office Hours", "", "Tutoring"],
-        ["Office Hours", "Lab Support", "", " "],
-        ["Study Group", "", "Lab Support", "Office Hours"],
-        ["", "Study Group", "", "Lab Support"],
-        ["", "Tutoring", "Study Group", "Office Hours"],
-      ],
-    },
-    {
-      name: "Ben Carter",
-      schedule: [
-        ["Tutoring", "Lab Support", "Office Hours", "Study Group"],
-        ["", "Tutoring", "", "Office Hours"],
-        ["Office Hours", "Study Group", "", "Lab Support"],
-        ["Lab Support", "", "Study Group", "Tutoring"],
-        ["Tutoring", "Study Group", "", ""],
-      ],
-    },
-    {
-      name: "Cara Lee",
-      schedule: [
-        ["Study Group", "", "", "Office Hours"],
-        ["", "Study Group", "Tutoring", ""],
-        ["Tutoring", "Office Hours", "", "Lab Support"],
-        ["", "Lab Support", "", "Study Group"],
-        ["Study Group", "Office Hours", "", "Tutoring"],
-      ],
-    },
-  ];
-
-  // --- Handle cell input change in editable table ---
-  const handleCellChange = (dayIndex, timeIndex, value) => {
-    const updated = [...timetable];
-    updated[dayIndex][timeIndex] = value;
-    setTimetable(updated);
+  // Try to infer the admin's location from stored user data (fallback to 1)
+  const getLocationId = () => {
+    try {
+      const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
+      return (
+        storedUser.location_id ||
+        storedUser.locationId ||
+        storedUser.loc_id ||
+        1
+      );
+    } catch {
+      return 1;
+    }
   };
 
-  // --- Save button handler ---
-  const handleSave = () => {
-    localStorage.setItem("editableTimetable", JSON.stringify(timetable));
-    alert("Timetable saved successfully!");
+  //  Generate schedule with Gemini + remap student IDs to real DB IDs
+  const handleGenerateSchedule = async () => {
+    try {
+      setIsGenerating(true);
+      const location_id = getLocationId();
+
+      // 1 Call generate-schedule (Gemini)
+      const scheduleRes = await fetch(
+        `${API_BASE_URL}/schedule/generate-schedule`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`, // authenticate("admin")
+          },
+          body: JSON.stringify({ location_id }),
+        }
+      );
+
+      const scheduleData = await scheduleRes.json();
+      if (!scheduleRes.ok || scheduleData.success === false) {
+        throw new Error(
+          scheduleData.message ||
+            scheduleData.error ||
+            "Failed to generate schedule"
+        );
+      }
+
+      const generated = scheduleData.schedule || [];
+
+      //  Get real student assistants for this campus/location
+      const assistantsRes = await fetch(
+        `${API_BASE_URL}/student-assistants/displayAllStudentAssistants`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const assistantsData = await assistantsRes.json();
+      if (!assistantsRes.ok || assistantsData.success === false) {
+        throw new Error(
+          assistantsData.message ||
+            assistantsData.error ||
+            "Failed to load student assistants"
+        );
+      }
+
+      const allAssistants = assistantsData.data || [];
+
+      // Filter assistants that work in this location
+      const assistantsInLocation = allAssistants.filter(
+        (sa) => sa.location_id === location_id
+      );
+
+      const assistantIds = assistantsInLocation.map(
+        (sa) => sa.stud_Assistance_id
+      );
+
+      if (assistantIds.length === 0) {
+        alert(
+          "No active student assistants found for this location. Cannot map schedule."
+        );
+        return;
+      }
+
+      //  Remap AI-generated studAssistance_id -> real DB stud_Assistance_id
+      const remappedSchedule = generated.map((entry, index) => {
+        const original =
+          Number(entry.studAssistance_id ?? entry.studAssi_id) || 0;
+
+        // If Gemini gave 1..N, treat it as "order" and map to actual list; otherwise fall back to index.
+        const position =
+          original > 0
+            ? (original - 1) % assistantIds.length
+            : index % assistantIds.length;
+
+        const realId = assistantIds[position];
+
+        return {
+          ...entry,
+          studAssistance_id: realId,
+        };
+      });
+
+      setSchedule(remappedSchedule);
+      alert("Shift schedule generated successfully ✅");
+    } catch (err) {
+      console.error("❌ Error generating schedule:", err);
+      alert(err.message || "Error generating schedule");
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
-  // --- Download CSV file of timetable ---
-  const handleDownload = () => {
-    let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += "Day / Time," + times.join(",") + "\n";
-
-    timetable.forEach((row, i) => {
-      const rowData = [days[i], ...row].join(",");
-      csvContent += rowData + "\n";
-    });
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "Student_Assistant_Timetable.csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  // --- Handle CSV file selection ---
-  const handleFileChange = (e) => {
-    setSelectedFile(e.target.files[0]);
-  };
-
-  // --- Upload CSV and update timetable ---
-  const handleUpload = () => {
-    if (!selectedFile) {
-      alert("Please select a file first!");
+  //  Save schedule to DB
+  const handleSaveSchedule = async () => {
+    if (!schedule.length) {
+      alert("No schedule to save. Please generate a schedule first.");
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const text = e.target.result.trim();
-        const rows = text.split("\n");
-        const headers = rows[0].split(",");
+    try {
+      setIsSaving(true);
 
-        // Validate header and rows
-        if (headers.length - 1 !== times.length) {
-          alert("Invalid CSV format. Please check your column count.");
-          return;
-        }
+      const res = await fetch(`${API_BASE_URL}/schedule/save-schedule`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`, // authenticate("admin")
+        },
+        body: JSON.stringify({ schedule }),
+      });
 
-        const newTimetable = rows.slice(1).map((row) => row.split(",").slice(1));
+      const data = await res.json();
 
-        if (newTimetable.length !== days.length) {
-          alert("Invalid CSV format. Please check the number of rows.");
-          return;
-        }
-
-        setTimetable(newTimetable);
-
-        // Create new notification
-        const newNotification = {
-          id: Date.now(),
-          title: "New Timetable Uploaded",
-          message:
-            "A new student assistant timetable has been uploaded. Please review it in your schedule.",
-          timestamp: new Date().toLocaleString(),
-          read: false,
-        };
-
-        const existingNotifications =
-          JSON.parse(localStorage.getItem("studentNotifications")) || [];
-        localStorage.setItem(
-          "studentNotifications",
-          JSON.stringify([newNotification, ...existingNotifications])
+      if (!res.ok || data.success === false) {
+        throw new Error(
+          data.message || data.error || "Failed to save schedule"
         );
-
-        alert("Timetable uploaded successfully! Students have been notified.");
-      } catch (error) {
-        console.error("Error reading CSV:", error);
-        alert("Failed to upload CSV. Please check the file format.");
       }
-    };
 
-    reader.readAsText(selectedFile);
+      alert(data.message || "Schedule saved successfully ✅");
+      console.log("Saved shifts:", data);
+    } catch (err) {
+      console.error("❌ Error saving schedule:", err);
+      alert(err.message || "Error saving schedule");
+    } finally {
+      setIsSaving(false);
+    }
   };
+
+  //  Client-side filter by Student ID
+  const filteredSchedule = useMemo(() => {
+    if (!studentId) return schedule;
+    return schedule.filter(
+      (entry) =>
+        String(entry.studAssistance_id ?? entry.studAssi_id) ===
+        String(studentId)
+    );
+  }, [schedule, studentId]);
 
   return (
     <div className="view-schedule">
-      <h1>Student Assistants' Timetable</h1>
-
-      {/* --- All Student Assistants' Static Timetables --- */}
-      <div className="all-timetables-view">
-        <div className="timetable-list">
-          {studentAssistants.map((assistant, index) => (
-            <div key={index} className="assistant-timetable-card">
-              <h3>{assistant.name}'s Timetable</h3>
-              <div className="timetable-grid">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Day / Time</th>
-                      {times.map((time, i) => (
-                        <th key={i}>{time}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {days.map((day, dayIndex) => (
-                      <tr key={dayIndex}>
-                        <td className="day">{day}</td>
-                        {times.map((_, timeIndex) => (
-                          <td key={timeIndex}>
-                            {assistant.schedule[dayIndex][timeIndex]}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* --- Editable Timetable Section --- */}
-      <div className="schedule-draft">
-        <h2>Editable Timetable</h2>
-        <div className="timetable-grid">
-          <table>
-            <thead>
-              <tr>
-                <th>Day / Time</th>
-                {times.map((time, i) => (
-                  <th key={i}>{time}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {days.map((day, dayIndex) => (
-                <tr key={dayIndex}>
-                  <td className="day">{day}</td>
-                  {times.map((_, timeIndex) => (
-                    <td key={timeIndex}>
-                      <input
-                        type="text"
-                        value={timetable[dayIndex][timeIndex]}
-                        placeholder="Enter activity"
-                        onChange={(e) =>
-                          handleCellChange(dayIndex, timeIndex, e.target.value)
-                        }
-                      />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="draft-actions">
-          <button className="secondary-btn" onClick={handleSave}>
-            Save Draft
-          </button>
-          <button className="download-btn" onClick={handleDownload}>
-            Download Timetable
-          </button>
-        </div>
-      </div>
-
-      {/* --- Upload CSV Section --- */}
-      <div className="upload-section">
-        <h2>Upload Final Schedule</h2>
-        <input type="file" accept=".csv" onChange={handleFileChange} />
-        <button className="upload-btn" onClick={handleUpload}>
-          Upload
+      <div className="top-bar">
+        <button
+          className="generate-btn"
+          onClick={handleGenerateSchedule}
+          disabled={isGenerating}
+        >
+          <span className="dot"></span>{" "}
+          {isGenerating ? "Generating..." : "Generate Shift Schedule"}
         </button>
+
+        <div className="filter-section">
+          <label htmlFor="studentId">Filter by Student ID:</label>
+          <input
+            type="number"
+            id="studentId"
+            placeholder="e.g. 1"
+            value={studentId}
+            onChange={(e) => setStudentId(e.target.value)}
+          />
+          <button
+            type="button"
+            className="filter-btn"
+            // filter happens automatically on change; button is decorative
+          >
+            🔍 Filter
+          </button>
+          <button
+            type="button"
+            className="save-btn"
+            onClick={handleSaveSchedule}
+            disabled={isSaving}
+          >
+            💾 {isSaving ? "Saving..." : "Save Schedule"}
+          </button>
+        </div>
+      </div>
+
+      <div className="schedule-section">
+        <h2>
+          <CalendarDays className="icon" /> Generated Monthly Schedule
+        </h2>
+
+        <table className="schedule-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Day</th>
+              <th>Student ID</th>
+              <th>Shift Start</th>
+              <th>Shift End</th>
+              <th>Hours</th>
+              <th>Holiday</th>
+              <th>Library Closure</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredSchedule.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="empty-message">
+                  No schedule generated yet.
+                </td>
+              </tr>
+            ) : (
+              filteredSchedule.map((row, idx) => (
+                <tr key={idx}>
+                  <td>{row.date}</td>
+                  <td>{row.day}</td>
+                  <td>{row.studAssistance_id}</td>
+                  <td>{row.shiftStart}</td>
+                  <td>{row.shiftEnd}</td>
+                  <td>
+                    {row.hours ??
+                      (() => {
+                        // Fallback: compute hours from times if missing
+                        const parse = (t) => {
+                          if (!t) return 0;
+                          const [h, m] = t.replace("h", ":").split(":");
+                          return Number(h) + Number(m || 0) / 60;
+                        };
+                        const diff = parse(row.shiftEnd) - parse(row.shiftStart);
+                        return diff > 0 ? diff : "";
+                      })()}
+                  </td>
+                  <td>{row.isHoliday ? "Yes" : "No"}</td>
+                  <td>{row.isLibraryClosure ? "Yes" : "No"}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );

@@ -1,8 +1,11 @@
+// src/pages/Login.jsx
 import React, { useState } from "react";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import { useNavigate, Link } from "react-router-dom";
 import "../styles/Login.scss";
 import logo from "../assets/tut.png";
+
+const AUTH_BASE_URL = "http://localhost:3100/api/v1/auth";
 
 function Login() {
   const [email, setEmail] = useState("");
@@ -12,76 +15,115 @@ function Login() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  // ✅ Mock users
-  const users = [
-    { email: "admin@tut.ac.za", password: "admin123", role: "admin", campus: "Admin" },
-    { email: "student@tut4life.ac.za", password: "student123", role: "student", campus: "eMalahleni" },
-    { email: "student1@tut4life.ac.za", password: "student123", role: "student", campus: "Polokwane" },
-  ];
-
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setLoading(true);
 
-    // ✅ Validate allowed email domains
-    const validEmail = /^[\w.-]+@(tut\.ac\.za|tut4life\.ac\.za)$/i.test(email.trim());
+    const trimmedEmail = email.trim();
+
+    const validEmail = /^[\w.-]+@(tut\.ac\.za|tut4life\.ac\.za)$/i.test(
+      trimmedEmail
+    );
     if (!validEmail) {
       setError("Please use a valid TUT or TUT4Life email address");
       setLoading(false);
       return;
     }
 
-    // ✅ Find user
-    const matchedUser = users.find(
-      (user) => user.email.toLowerCase() === email.toLowerCase() && user.password === password
-    );
+    try {
+      const res = await fetch(`${AUTH_BASE_URL}/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          email: trimmedEmail,
+          password,
+        }),
+      });
 
-    if (!matchedUser) {
-      setError("Invalid email or password");
-      setLoading(false);
-      return;
-    }
+      if (!res.ok) {
+        let message = "Login failed";
+        try {
+          const errData = await res.json();
+          if (errData?.message) message = errData.message;
+        } catch {
+          const text = await res.text();
+          if (text) message = text;
+        }
+        throw new Error(message);
+      }
 
-    // ✅ Save to localStorage
-    localStorage.setItem("user", JSON.stringify(matchedUser));
-    localStorage.setItem("campus", matchedUser.campus);
+      const data = await res.json();
+      console.log("[Login] backend response:", data);
 
-    // ✅ If student, send notification to admin
-    if (matchedUser.role === "student") {
-      const newNotification = {
-        id: Date.now(),
-        message: `Student ${matchedUser.email} logged in.`,
-        timestamp: new Date().toLocaleString(),
-        read: false,
+      const token =
+        data.token ||
+        data.accessToken ||
+        data.jwt ||
+        data.authToken ||
+        null;
+
+      if (token) {
+        localStorage.setItem("token", token);
+      }
+
+      const user = data.user || {};
+      const role = user.role || "assistant"; // 'admin' | 'assistant'
+      const campus = user.campus || "Unknown";
+
+      console.log("[Login] campus:", campus, "role:", role);
+
+      const userToStore = {
+        ...user,
+        email: trimmedEmail,
+        role,
+        campus,
       };
 
-      const existing = JSON.parse(localStorage.getItem("adminNotifications")) || [];
-      localStorage.setItem("adminNotifications", JSON.stringify([newNotification, ...existing]));
+      localStorage.setItem("user", JSON.stringify(userToStore));
+      localStorage.setItem("campus", campus);
+
+      // Optional admin notification
+      if (role !== "admin") {
+        const newNotification = {
+          id: Date.now(),
+          message: `Student ${trimmedEmail} logged in.`,
+          timestamp: new Date().toLocaleString(),
+          read: false,
+        };
+        const existing =
+          JSON.parse(localStorage.getItem("adminNotifications")) || [];
+        localStorage.setItem(
+          "adminNotifications",
+          JSON.stringify([newNotification, ...existing])
+        );
+      }
 
       setTimeout(() => {
         setLoading(false);
-        navigate("/dashboard");
+        if (role === "admin") {
+          navigate("/admin");
+        } else {
+          navigate("/dashboard");
+        }
       }, 800);
-    } else {
-      setTimeout(() => {
-        setLoading(false);
-        navigate("/admin");
-      }, 800);
+    } catch (err) {
+      console.error(err);
+      setError(err.message || "Login failed");
+      setLoading(false);
     }
   };
 
   return (
     <div className="login-page">
       <div className="shadow-container">
-        {/* Header Section */}
         <div className="header">
           <img src={logo} alt="TUT" className="university-logo" />
           <h1 className="app-title">e-LibraryLog</h1>
           <p className="tagline">Smarter Scheduling, Better Balance.</p>
         </div>
 
-        {/* Login Card */}
         <div className="login-card">
           <h2 className="form-title">Welcome Back</h2>
           <p className="form-subtitle">Sign in to your account to continue</p>
@@ -89,7 +131,6 @@ function Login() {
           {error && <p className="error-text">{error}</p>}
 
           <form onSubmit={handleSubmit}>
-            {/* Email */}
             <div className="input-group">
               <div className="input-wrapper">
                 <Mail size={18} />
@@ -104,7 +145,6 @@ function Login() {
               </div>
             </div>
 
-            {/* Password */}
             <div className="input-group">
               <div className="input-wrapper password-wrapper">
                 <Lock size={18} />
@@ -133,7 +173,6 @@ function Login() {
               </div>
             </div>
 
-            {/* Sign In Button */}
             <button type="submit" className="sign-in-btn" disabled={loading}>
               {loading ? "Signing In..." : "Sign In"}
             </button>

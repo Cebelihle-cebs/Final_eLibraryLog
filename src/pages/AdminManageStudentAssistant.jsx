@@ -1,63 +1,156 @@
-import React, { useState } from "react";
+
+import React, { useState, useEffect } from "react";
 import { Trash2, Search, UserPlus, Mail, MapPin } from "lucide-react";
 import "../styles/AdminManageStudentAssistant.scss";
 
-// Dummy sendEmail function (replace with real API or service)
+const API_BASE_URL = "http://localhost:3100/api/v1/student-assistants";
+
+// ===== Auth helpers =====
+const getStoredToken = () =>
+  localStorage.getItem("token") ||
+  localStorage.getItem("accessToken") ||
+  localStorage.getItem("jwt") ||
+  localStorage.getItem("authToken");
+
+const getAuthHeaders = () => {
+  const token = getStoredToken();
+  return {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+};
+
+// Dummy sendEmail 
 const sendEmail = (to, subject, body) => {
   console.log("Sending email to:", to);
   console.log("Subject:", subject);
   console.log("Body:", body);
-  // Implement actual email logic here using EmailJS, Nodemailer, or Firebase Function
 };
 
 function AdminManageStudentAssistant() {
   const [search, setSearch] = useState("");
-  const [assistants, setAssistants] = useState([
-    { id: 1, name: "Nomusa Dlamini", email: "20632514@tut.ac.za", location: "Library" },
-    { id: 2, name: "Thabo Nkosi", email: "21536245@tut.ac.za", location: "Computer Lab" },
-    { id: 3, name: "Zanele Mthethwa", email: "23156485@tut.ac.za", location: "Lecture Hall" },
-  ]);
+  const [assistants, setAssistants] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState("");
 
   const [formData, setFormData] = useState({
     name: "",
     surname: "",
     studentNumber: "",
     studentEmail: "",
+    cellphone: "",
     location: "",
-    campus: "",
   });
 
-  const [status, setStatus] = useState("");
+  const locations = ["iCenter", "Circular"];
 
-  const locations = ["Library", "Computer Lab", "Lecture Hall", "Cafeteria"];
-  const campuses = ["Polokwane", "Emalahleni"];
+  
+  // LOAD ASSISTANTS
+  
+  const fetchAssistants = async () => {
+    try {
+      setLoading(true);
+      setStatus("");
 
-  // Filter based on search
-  const filteredAssistants = assistants.filter((assistant) =>
-    assistant.name.toLowerCase().includes(search.toLowerCase())
-  );
+      const res = await fetch(`${API_BASE_URL}/displayAllStudentAssistants`, {
+        method: "GET",
+        headers: getAuthHeaders(),
+        credentials: "include",
+      });
 
-  // Remove student assistant
-  const handleRemove = (id) => {
-    if (window.confirm("Are you sure you want to remove this assistant?")) {
-      setAssistants(assistants.filter((assistant) => assistant.id !== id));
+      if (!res.ok) {
+        let msg = `Failed to load student assistants (status ${res.status})`;
+        try {
+          const errData = await res.json();
+          if (errData && errData.message) msg = errData.message;
+        } catch {}
+        throw new Error(msg);
+      }
+
+      const data = await res.json();
+
+      let rawList = [];
+      if (Array.isArray(data)) rawList = data;
+      else if (Array.isArray(data.studentAssistants))
+        rawList = data.studentAssistants;
+      else if (Array.isArray(data.data)) rawList = data.data;
+
+      const mapped = rawList.map((a, idx) => {
+        const id = a.id || a.studAssi_id || a.studentAssistantId || idx + 1;
+
+        const name =
+          a.name ||
+          `${a.firstName || a.first_name || ""} ${
+            a.lastName || a.last_name || ""
+          }`.trim();
+
+        const email =
+          a.studentEmail || a.email || (a.user && a.user.email) || "";
+
+        const locationSource =
+          a.location || a.assignedLocation || a.preferredLocation;
+        let location = "Unknown";
+
+        if (typeof locationSource === "string") {
+          location = locationSource;
+        } else if (locationSource && typeof locationSource === "object") {
+          location =
+            locationSource.name ||
+            locationSource.location_name ||
+            "Unknown";
+        }
+
+        return { id, name, email, location };
+      });
+
+      setAssistants(mapped);
+    } catch (error) {
+      console.error("Error loading assistants:", error);
+      setStatus(`❌ ${error.message}`);
+    } finally {
+      setLoading(false);
     }
   };
 
+  useEffect(() => {
+    fetchAssistants();
+  }, []);
+
+ 
+  // FORM HANDLING
+ 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
 
+    // Only allow numbers for studentNumber and cellphone
     if (name === "studentNumber" && !/^\d*$/.test(value)) return;
+    if (name === "cellphone" && !/^\d*$/.test(value)) return;
 
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    // Automatically generate email when studentNumber changes
+    if (name === "studentNumber") {
+      const trimmedValue = value.trim();
+
+      setFormData((prev) => ({
+        ...prev,
+        studentNumber: trimmedValue,
+        studentEmail:
+          trimmedValue.length === 9
+            ? `${trimmedValue}@tut4life.ac.za`
+            : prev.studentEmail,
+      }));
+    } else {
+      setFormData((prev) => ({ ...prev, [name]: value }));
+    }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setStatus("");
 
-    const { name, surname, studentNumber, studentEmail, location, campus } = formData;
+    const { name, surname, studentNumber, studentEmail, cellphone, location } =
+      formData;
 
-    if (!name || !surname || !studentNumber || !studentEmail || !location || !campus) {
+    if (!name || !surname || !studentNumber || !studentEmail || !cellphone || !location) {
       return setStatus("⚠️ Please fill in all fields.");
     }
 
@@ -69,17 +162,37 @@ function AdminManageStudentAssistant() {
       return setStatus("⚠️ Student number must contain exactly 9 digits.");
     }
 
-    setTimeout(() => {
-      const newAssistant = {
-        id: assistants.length + 1,
-        name: `${name} ${surname}`,
-        email: studentEmail,
-        location: location,
-      };
-      setAssistants([...assistants, newAssistant]);
+    if (!/^\d{10}$/.test(cellphone)) {
+      return setStatus("⚠️ Cellphone must be exactly 10 digits.");
+    }
+
+    try {
+      setLoading(true);
+
+      const res = await fetch(`${API_BASE_URL}/addStudentAssistant`, {
+        method: "POST",
+        headers: getAuthHeaders(),
+        credentials: "include",
+        body: JSON.stringify({
+          name: `${name} ${surname}`,
+          email: studentEmail,
+          cellphone,
+          location,
+          studentNumber,
+        }),
+      });
+
+      if (!res.ok) {
+        let msg = "Failed to add student assistant";
+        try {
+          const errData = await res.json();
+          if (errData && errData.message) msg = errData.message;
+        } catch {}
+        throw new Error(msg);
+      }
+
       setStatus("✅ Student assistant added successfully!");
 
-      // ✅ Send email notification
       sendEmail(
         studentEmail,
         "Welcome as a Student Assistant",
@@ -91,11 +204,85 @@ function AdminManageStudentAssistant() {
         surname: "",
         studentNumber: "",
         studentEmail: "",
+        cellphone: "",
         location: "",
-        campus: "",
       });
-    }, 500);
+
+      await fetchAssistants();
+    } catch (error) {
+      console.error("Error adding assistant:", error);
+      let msg = error.message || "Failed to add student assistant";
+      if (
+        msg.includes("Unique constraint failed") ||
+        msg.includes("user_email_key")
+      ) {
+        msg =
+          "A user with this email already exists. Please use a different email or update the existing assistant.";
+      }
+      setStatus(`❌ ${msg}`);
+    } finally {
+      setLoading(false);
+    }
   };
+
+
+  // REMOVE ASSISTANT
+  
+  const handleRemove = async (assistant) => {
+    if (
+      !window.confirm(
+        `Are you sure you want to remove ${assistant.name || assistant.email}?`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setStatus("");
+
+      const payload = JSON.stringify({ email: assistant.email });
+
+      await fetch(`${API_BASE_URL}/removeStudentAssitantByEmail`, {
+        method: "DELETE",
+        headers: getAuthHeaders(),
+        credentials: "include",
+        body: payload,
+      });
+
+      const res = await fetch(`${API_BASE_URL}/hardDeleteStudentAssistant`, {
+        method: "DELETE",
+        headers: getAuthHeaders(),
+        credentials: "include",
+        body: payload,
+      });
+
+      if (!res.ok) {
+        let msg = "Failed to remove student assistant";
+        try {
+          const errData = await res.json();
+          if (errData && errData.message) msg = errData.message;
+        } catch {}
+        throw new Error(msg);
+      }
+
+      setStatus("✅ Student assistant removed successfully!");
+      await fetchAssistants();
+    } catch (error) {
+      console.error("Error removing assistant:", error);
+      setStatus(`❌ ${error.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+
+  // SEARCH FILTER
+  
+  const safeAssistants = Array.isArray(assistants) ? assistants : [];
+  const filteredAssistants = safeAssistants.filter((assistant) =>
+    (assistant.name || "").toLowerCase().includes(search.toLowerCase())
+  );
 
   return (
     <div className="manage-assistant-page">
@@ -152,11 +339,24 @@ function AdminManageStudentAssistant() {
                   type="email"
                   name="studentEmail"
                   value={formData.studentEmail}
-                  onChange={handleInputChange}
-                  placeholder="e.g. 223425676@tut.ac.za"
+                  readOnly
+                  placeholder=" 223425676@tut4life.ac.za"
                   required
                 />
               </div>
+            </div>
+
+            <div className="form-group">
+              <label>Cellphone *</label>
+              <input
+                type="text"
+                name="cellphone"
+                value={formData.cellphone}
+                onChange={handleInputChange}
+                placeholder="e.g. 0812345678"
+                maxLength={10}
+                required
+              />
             </div>
 
             <div className="form-group">
@@ -179,38 +379,20 @@ function AdminManageStudentAssistant() {
                 </select>
               </div>
             </div>
-
-            <div className="form-group">
-              <label>Campus *</label>
-              <div className="input-with-icon circular">
-                <MapPin size={16} color="#6b7280" />
-                <select
-                  name="campus"
-                  value={formData.campus}
-                  onChange={handleInputChange}
-                  required
-                  style={{ textAlign: "center", borderRadius: "9999px" }}
-                >
-                  <option value="">Select campus</option>
-                  {campuses.map((camp, idx) => (
-                    <option key={idx} value={camp}>
-                      {camp}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
           </div>
 
-          <button type="submit" className="submit-btn">
-            <UserPlus size={18} /> Add Student Assistant
+          <button type="submit" className="submit-btn" disabled={loading}>
+            <UserPlus size={18} />{" "}
+            {loading ? "Saving..." : "Add Student Assistant"}
           </button>
         </form>
       </div>
 
       {status && (
         <p
-          className={`status-message ${status.startsWith("✅") ? "success" : "error"}`}
+          className={`status-message ${
+            status.startsWith("✅") ? "success" : "error"
+          }`}
         >
           {status}
         </p>
@@ -238,9 +420,15 @@ function AdminManageStudentAssistant() {
           </tr>
         </thead>
         <tbody>
-          {filteredAssistants.length > 0 ? (
+          {loading && safeAssistants.length === 0 ? (
+            <tr>
+              <td colSpan="5" className="no-data">
+                Loading student assistants...
+              </td>
+            </tr>
+          ) : filteredAssistants.length > 0 ? (
             filteredAssistants.map((assistant, index) => (
-              <tr key={assistant.id}>
+              <tr key={assistant.id || index}>
                 <td>{index + 1}</td>
                 <td>{assistant.name}</td>
                 <td>{assistant.email}</td>
@@ -248,7 +436,8 @@ function AdminManageStudentAssistant() {
                 <td>
                   <button
                     className="remove-btn"
-                    onClick={() => handleRemove(assistant.id)}
+                    onClick={() => handleRemove(assistant)}
+                    disabled={loading}
                   >
                     <Trash2 size={18} /> Remove
                   </button>

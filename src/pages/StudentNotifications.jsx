@@ -7,10 +7,29 @@ import "../styles/StudentNotifications.scss";
 function StudentNotifications() {
   const [notifications, setNotifications] = useState([]);
 
+  // 🔹 Helper: get campus from localStorage
+  const getCampus = () => {
+    try {
+      const user = JSON.parse(localStorage.getItem("user") || "{}");
+      const storedCampus =
+        localStorage.getItem("campus") ||
+        user.campus ||
+        user.campusName ||
+        "";
+      return storedCampus.toUpperCase();
+    } catch {
+      return "";
+    }
+  };
+
+  const isPolokwaneStudent = getCampus() === "POLOKWANE";
+
   useEffect(() => {
     // Load all notifications (regular + shift exchange requests)
-    const stored = JSON.parse(localStorage.getItem("studentNotifications")) || [];
-    const shiftRequests = JSON.parse(localStorage.getItem("shiftExchangeRequests")) || [];
+    const stored =
+      JSON.parse(localStorage.getItem("studentNotifications")) || [];
+    const shiftRequests =
+      JSON.parse(localStorage.getItem("shiftExchangeRequests")) || [];
 
     const shiftNotifications = shiftRequests.map((req) => ({
       id: req.id,
@@ -18,13 +37,35 @@ function StudentNotifications() {
       message: `Your peer requested to swap ${req.myShift} with ${req.requestedShift}. Reason: ${req.reason}`,
       timestamp: new Date(req.id).toLocaleString(),
       read: false,
+      type: "shift-exchange",
     }));
 
-    const merged = [...shiftNotifications, ...stored].sort((a, b) => b.id - a.id);
-    setNotifications(merged);
-  }, []);
+    let merged = [...shiftNotifications, ...stored].sort(
+      (a, b) => b.id - a.id
+    );
 
-  // ✅ Mark single notification as read (now works properly)
+    // 🔴 Polokwane students must NOT see leave-related notifications
+    if (isPolokwaneStudent) {
+      merged = merged.filter((n) => {
+        const text =
+          `${n.type || ""} ${n.title || ""} ${n.message || ""}`.toLowerCase();
+
+        const isLeave =
+          n.type === "leave" ||
+          text.includes("leave request") ||
+          text.includes("leave approval") ||
+          text.includes("leave ") ||
+          text.includes("sick leave") ||
+          text.includes("annual leave");
+
+        return !isLeave;
+      });
+    }
+
+    setNotifications(merged);
+  }, [isPolokwaneStudent]);
+
+  // ✅ Mark single notification as read
   const markAsRead = (id) => {
     const updated = notifications.map((n) =>
       n.id === id ? { ...n, read: true } : n
@@ -32,30 +73,37 @@ function StudentNotifications() {
     setNotifications(updated);
 
     // Save regular notifications (non-shift) back to localStorage
-    const regularNotes = updated.filter((n) => !n.title.includes("Shift Exchange"));
+    const regularNotes = updated.filter(
+      (n) => !(n.title || "").includes("Shift Exchange")
+    );
     localStorage.setItem("studentNotifications", JSON.stringify(regularNotes));
 
     // Save shift exchange requests separately
-    const shiftNotes = updated.filter((n) => n.title.includes("Shift Exchange"));
+    const shiftNotes = updated.filter((n) =>
+      (n.title || "").includes("Shift Exchange")
+    );
     const shiftRequests = shiftNotes.map((s) => ({
       id: s.id,
-      myShift: "", // optional if you want to store shift info again
+      myShift: "",
       requestedShift: "",
       reason: "",
     }));
-    localStorage.setItem("shiftExchangeRequests", JSON.stringify(shiftRequests));
+    localStorage.setItem(
+      "shiftExchangeRequests",
+      JSON.stringify(shiftRequests)
+    );
 
     // 🟢 Trigger event so dashboard bell count updates instantly
     window.dispatchEvent(new Event("storage"));
   };
 
-  // ✅ Clear all notifications
+  // ✅ Clear all notifications (only the ones they can see)
   const clearAll = () => {
+    // Clear both stores
     localStorage.removeItem("studentNotifications");
     localStorage.removeItem("shiftExchangeRequests");
     setNotifications([]);
 
-    // 🟢 Trigger event so bell count updates
     window.dispatchEvent(new Event("storage"));
   };
 
@@ -78,7 +126,9 @@ function StudentNotifications() {
               {notifications.map((note) => (
                 <li
                   key={note.id}
-                  className={`notification-item ${note.read ? "read" : "unread"}`}
+                  className={`notification-item ${
+                    note.read ? "read" : "unread"
+                  }`}
                 >
                   <div className="notif-info">
                     <h3>{note.title}</h3>

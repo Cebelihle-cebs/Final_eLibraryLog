@@ -1,0 +1,245 @@
+// ==========================
+// Color Variables
+// ==========================
+$bg-light: #ffffff;        // Page background
+$card-bg: #f7f9fc;         // Card light background
+$header-blue: #0079c9;     // Table header blue
+$accent-green: #004E97;    // Add Row button
+$accent-orange: #004E97;   // Submit button
+$remove-red: #d9534f;      // Remove button
+$text-dark: #333;          // Text color
+$border-light: #e3e7f0;    // Light border color
+
+// ==========================
+// Page Container
+// ==========================
+.timetable-page {
+  min-height: 100vh;
+  margin: 0;
+  padding: 40px 0; // top + bottom padding for spacing
+  background: $bg-light;
+
+  // Align with Student Sidebar layout
+  width: 100%;
+  max-width: 1100px;
+  margin-inline: auto;
+
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+}
+
+// ==========================
+// Timetable Card
+// ==========================
+.timetable-card {
+  background: $card-bg;
+  border-radius: 18px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.12);
+  padding: 2.4rem 2.8rem 2.2rem;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto; // centers card horizontally
+}
+
+// ==========================
+// Header Section
+// ==========================
+.timetable-card__header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.8rem;
+
+  h1 {
+    font-size: 1.65rem;
+    font-weight: 600;
+    color: $text-dark;
+  }
+}
+
+.timetable-card__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  border: 2px solid #e0e5f2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    width: 70%;
+    height: 4px;
+    border-radius: 999px;
+    background: #e0e5f2;
+  }
+
+  &::before {
+    left: 15%;
+  }
+
+  &::after {
+    top: 10px;
+    left: 15%;
+  }
+}
+
+.timetable-card__icon-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: $header-blue;
+}
+
+// ==========================
+// Table Section
+// ==========================
+.timetable-card__table {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid $border-light;
+}
+
+.timetable-card__row {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1fr 1.2fr 0.9fr;
+  align-items: center;
+  padding: 0.65rem 1rem;
+  column-gap: 0.75rem;
+
+  &--head {
+    background: $header-blue;
+    color: #ffffff;
+    font-weight: 600;
+    font-size: 0.86rem;
+  }
+
+  &:not(&--head) {
+    background: #ffffff;
+    border-top: 1px solid $border-light;
+  }
+}
+
+.col {
+  &--day {
+    min-width: 120px;
+  }
+
+  &--module {
+    min-width: 140px;
+  }
+
+  &--action {
+    text-align: right;
+  }
+}
+
+.timetable-card__row select,
+.timetable-card__row input[type="time"],
+.timetable-card__row input[type="text"] {
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border-radius: 6px;
+  border: 1px solid $border-light;
+  font-size: 0.9rem;
+  color: $text-dark;
+  background: #ffffff;
+
+  &:focus {
+    outline: none;
+    border-color: $header-blue;
+    box-shadow: 0 0 0 1px rgba($header-blue, 0.1);
+  }
+}
+
+// ==========================
+// Footer Buttons
+// ==========================
+.timetable-card__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.4rem;
+}
+
+.btn {
+  border: none;
+  border-radius: 6px;
+  padding: 0.55rem 1.3rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+  white-space: nowrap;
+
+  &:active {
+    transform: translateY(1px);
+    box-shadow: none;
+  }
+
+  &--add {
+    background: $accent-green;
+    color: #ffffff;
+    box-shadow: 0 4px 10px rgba($accent-green, 0.4);
+  }
+
+  &--submit {
+    background: $accent-orange;
+    color: #ffffff;
+    box-shadow: 0 4px 10px rgba($accent-orange, 0.4);
+  }
+
+  &--remove {
+    background: $remove-red;
+    color: #ffffff;
+    padding: 0.35rem 0.9rem;
+    font-size: 0.8rem;
+    box-shadow: 0 3px 8px rgba($remove-red, 0.4);
+  }
+}
+
+// ==========================
+// Responsive Design
+// ==========================
+@media (max-width: 768px) {
+  .timetable-page {
+    padding: 24px 12px;
+  }
+
+  .timetable-card {
+    padding: 1.6rem 1.4rem 1.4rem;
+  }
+
+  .timetable-card__row {
+    grid-template-columns: 1.1fr 1fr;
+    grid-template-rows: auto auto auto;
+    row-gap: 0.5rem;
+
+    .col--module {
+      grid-column: 1 / span 1;
+    }
+
+    .col--action {
+      grid-column: 2 / span 1;
+      text-align: right;
+    }
+  }
+
+  .timetable-card__row--head {
+    display: none; // Hide table header on mobile
+  }
+
+  .timetable-card__footer {
+    flex-direction: column;
+    align-items: stretch;
+
+    .btn {
+      width: 100%;
+      text-align: center;
+    }
+  }
+}

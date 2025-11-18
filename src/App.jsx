@@ -44,6 +44,7 @@ import WeeklySchedule from "./pages/WeeklySchedule";
 //Resetting password
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
+import VerifyResetCode from "./pages/VerifyResetCode";   // ✅ Added import
 
 
 function App() {
@@ -60,6 +61,7 @@ function App() {
 
             <Route path="/forgot-password" element={<ForgotPassword />} />
      <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/verify-reset-code" element={<VerifyResetCode />} />   {/* ✅ Added route */}
 
             {/* 🧑‍💼 Admin Routes */}
             <Route
