@@ -323,7 +323,7 @@ const MySchedule = () => {
           </div>
 
           {/* Weekly Schedule Button */}
-          <div className="weekly-schedule-container">
+          {/* <div className="weekly-schedule-container">
             <button
               onClick={goToWeeklyReport}
               type="button"
@@ -331,7 +331,7 @@ const MySchedule = () => {
             >
               Weekly Schedule
             </button>
-          </div>
+          </div> */}
         </div>
       </main>
     </div>
